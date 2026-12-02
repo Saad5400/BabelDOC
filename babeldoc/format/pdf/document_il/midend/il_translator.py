@@ -127,10 +127,10 @@ def _fix_arabic_operator_spacing(text: str) -> str:
 # «مصطلح (English)» gloss. Wanted in running text, ruinous on a diagram
 # label — the label box is the drawn shape it sits in, and the suffix can
 # triple its width.
-_LATIN_GLOSS_RE = re.compile(r"\s*[(（]\s*[A-Za-z][A-Za-z0-9 .&/'’-]*\s*[)）]")
+_LATIN_GLOSS_RE = re.compile(r"\s*[(\uff08]\s*[A-Za-z][A-Za-z0-9 .&/'’-]*\s*[)\uff09]")
 # Same shape, capturing the English inside, for the run-scoped de-duplicator.
 _LATIN_GLOSS_CAPTURE_RE = re.compile(
-    r"\s*[(（]\s*([A-Za-z][A-Za-z0-9 .&/'’-]*?)\s*[)）]"
+    r"\s*[(\uff08]\s*([A-Za-z][A-Za-z0-9 .&/'’-]*?)\s*[)\uff09]"
 )
 
 # «الـ خوارزمية» -> «الخوارزمية». The tatweel-detached article/prefix form is
