@@ -116,7 +116,7 @@ def installed_languages() -> frozenset[str]:
     as it did, one line quieter in the log.
     """
     try:
-        proc = subprocess.run(["tesseract", "--list-langs"],
+        proc = subprocess.run(["tesseract", "--list-langs"],  # noqa: S607 - system binary supplied by the runtime image
                               capture_output=True, text=True, timeout=30,
                               check=False)
     except (OSError, subprocess.SubprocessError):
@@ -310,7 +310,7 @@ def on_solid_card(raster, w):
 def filter_words(lines, page_w_px, page_h_px, px_per_pt, raster):
     # pass 1: confidence + junk-token + marker strip
     for ln in lines:
-        for i, w in enumerate(ln.words):
+        for w in ln.words:
             wpx, hpx = w.x2 - w.x, w.y2 - w.y
             if w.conf < CONF_KILL:
                 w.kill("conf")
@@ -330,7 +330,7 @@ def filter_words(lines, page_w_px, page_h_px, px_per_pt, raster):
         alive = ln.alive_words()
         if alive:
             first = alive[0]
-            rest = [w for w in alive[1:]]
+            rest = alive[1:]
             if (first.text in MARKER_SET
                     and (first.x2 - first.x) <= 0.015 * page_w_px
                     and rest and rest[0].x - first.x2 >= 0.5 * (first.x2 - first.x)):
@@ -751,8 +751,8 @@ def main():
             pix = page.get_pixmap(dpi=dpi)
             img = f"{td}/p{pno}.png"
             pix.save(img)
-            subprocess.run(
-                ["tesseract", img, f"{td}/p{pno}", "-l", lang, "hocr"],
+            subprocess.run(  # noqa: S603 - arguments are passed directly, without a shell
+                ["tesseract", img, f"{td}/p{pno}", "-l", lang, "hocr"],  # noqa: S607 - system binary supplied by the runtime image
                 check=True, capture_output=True,
             )
             lines = parse_hocr(f"{td}/p{pno}.hocr")

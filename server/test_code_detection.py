@@ -17,12 +17,8 @@ Run from the repo root:
 """
 
 from babeldoc.format.pdf.document_il import il_version_1
-from babeldoc.format.pdf.document_il.midend.styles_and_formulas import (
-    StylesAndFormulas,
-)
-from babeldoc.format.pdf.document_il.midend.styles_and_formulas import (
-    looks_like_prose,
-)
+from babeldoc.format.pdf.document_il.midend.styles_and_formulas import StylesAndFormulas
+from babeldoc.format.pdf.document_il.midend.styles_and_formulas import looks_like_prose
 
 # Real headings from the deck this defect was found on (run3).
 HEADINGS = [

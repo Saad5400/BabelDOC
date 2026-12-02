@@ -198,7 +198,7 @@ def _run_tesseract(img_path, out_stem, psm=None):
     if psm:
         cmd += ["--psm", psm]
     cmd += ["-l", "eng", "hocr"]
-    subprocess.run(cmd, check=True, capture_output=True)
+    subprocess.run(cmd, check=True, capture_output=True)  # noqa: S603 - arguments are passed directly, without a shell
     return parse_hocr(out_stem + ".hocr")
 
 

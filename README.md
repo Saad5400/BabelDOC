@@ -47,6 +47,12 @@ PDF scientific paper translation and bilingual comparison library.
 
 [Supported Language](https://funstory-ai.github.io/BabelDOC/supported_languages/)
 
+## Arabic RTL fork
+
+This fork develops the Arabic RTL engine on `main`. The upstream Rust parser feeds the fork’s Arabic paragraph handling, shaping, mirrored layouts, and searchable PDF text. The Catodemy service uses these stages for its translation coverage and sidecars across output formats. Other CLI target languages use the upstream pipeline unless RTL layout or a fork sidecar is requested.
+
+See the [translation service](server/README.md) for its API and container build. Source builds use the Rust toolchain specified in the build workflow.
+
 ## Preview
 
 <div align="center">
@@ -148,9 +154,9 @@ uv run babeldoc --files example.pdf --files example2.pdf --openai --openai-model
 - `--disable-rich-text-translate`: Disable rich text translation (may help improve compatibility with some PDFs)
 - `--enhance-compatibility`: Enable all compatibility enhancement options (equivalent to --skip-clean --dual-translate-first --disable-rich-text-translate)
 - `--use-alternating-pages-dual`: Use alternating pages mode for dual PDF. When enabled, original and translated pages are arranged in alternate order. When disabled (default), original and translated pages are shown side by side on the same page.
-- `--watermark-output-mode`: Control watermark output mode: 'watermarked' (default) adds watermark to translated PDF, 'no_watermark' doesn't add watermark, 'both' outputs both versions.
+- `--watermark-output-mode`: [DEPRECATED] Watermarks are no longer added; this option still controls output file names and count.
 - `--max-pages-per-part`: Maximum number of pages per part for split translation. If not set, no splitting will be performed.
-- `--no-watermark`: [DEPRECATED] Use --watermark-output-mode=no_watermark instead.
+- `--no-watermark`: [DEPRECATED] Watermarks are no longer added; this option still affects output file names and count.
 - `--translate-table-text`: Translate table text (experimental, default: False)
 - `--formular-font-pattern`: Font pattern to identify formula text (default: None)
 - `--formular-char-pattern`: Character pattern to identify formula text (default: None)
@@ -277,10 +283,10 @@ skip-clean = false
 dual-translate-first = false
 disable-rich-text-translate = false
 use-alternating-pages-dual = false
-watermark-output-mode = "watermarked"  # Choices: "watermarked", "no_watermark", "both"
+watermark-output-mode = "watermarked"  # DEPRECATED: No watermark is added; this still controls output file names and count.
 max-pages-per-part = 50  # Automatically split the document for translation and merge it back.
 only_include_translated_page = false # Only include translated pages in the output PDF. Effective only when `pages` is used.
-# no-watermark = false  # DEPRECATED: Use watermark-output-mode instead
+# no-watermark = false  # DEPRECATED: No watermark is added; this still affects output file names and count.
 skip-scanned-detection = false  # Skip scanned document detection for faster processing
 auto_extract_glossary = true # Set to false to disable automatic term extraction
 formular_font_pattern = "" # Font pattern for formula text
@@ -426,21 +432,21 @@ step by step.
 
 <h2 id="star_hist">Star History</h2>
 
-<a href="https://star-history.com/#funstory-ai/babeldoc&Date">
+<a href="https://star-history.dera.page/#funstory-ai/babeldoc&type=Date">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=funstory-ai/babeldoc&type=Date&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=funstory-ai/babeldoc&type=Date" />
-   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=funstory-ai/babeldoc&type=Date"/>
+   <source media="(prefers-color-scheme: dark)" srcset="https://star-history.dera.page/svg?repos=funstory-ai/babeldoc&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://star-history.dera.page/svg?repos=funstory-ai/babeldoc&type=Date" />
+   <img alt="Star History Chart" src="https://star-history.dera.page/svg?repos=funstory-ai/babeldoc&type=Date"/>
  </picture>
 </a>
 
-> [!WARNING]
-> **Important Interaction Note for `--auto-enable-ocr-workaround`:**
+> [!NOTE]
+> **OCR Mode (`--ocr-mode`) and Legacy Flag Precedence (v0.8.0+):**
 >
-> When `--auto-enable-ocr-workaround` is set to `true` (either via command line or config file):
+> BabelDOC uses a unified tri-state `ocr_mode` (`"auto"`, `"on"`, `"off"`), defaulting to `"auto"`:
 >
-> 1.  During the initial setup, the values for `ocr_workaround` and `skip_scanned_detection` will be forced to `false` by `TranslationConfig`, regardless of whether you also set `--ocr-workaround` or `--skip-scanned-detection` flags.
-> 2.  Then, during the scanned document detection phase (`DetectScannedFile` stage):
->     *   If the document is identified as heavily scanned (e.g., >80% scanned pages) AND `auto_enable_ocr_workaround` is `true` (i.e., `translation_config.auto_enable_ocr_workaround` is true), the system will then attempt to set both `ocr_workaround` to `true` and `skip_scanned_detection` to `true`.
+> 1.  `ocr_mode="auto"` (default): automatically classifies scanned / OCR text layers per paragraph, and raises `ScannedPDFError` if at least 80% of selected pages in the scan check are scanned without usable text (unless `skip_scanned_detection=True` is also set).
+> 2.  `ocr_mode="on"`: forces OCR handling, skips scanned-PDF rejection, and disables rich-text translation.
+> 3.  `ocr_mode="off"`: skips scanned-PDF rejection and disables OCR masking.
 >
-> This means that `--auto-enable-ocr-workaround` effectively gives the system control to enable OCR processing for scanned documents, potentially overriding manual settings for `--ocr-workaround` and `--skip_scanned_detection` based on its detection results. If the document is *not* detected as heavily scanned, then the initial `false` values for `ocr_workaround` and `skip_scanned_detection` (forced by `--auto-enable-ocr-workaround` at the `TranslationConfig` initialization stage) will remain in effect unless changed by other logic.
+> When `ocr_mode` is omitted, legacy boolean flags resolve in priority order: `ocr_workaround=True` selects `"on"` (taking precedence even if `auto_enable_ocr_workaround=True` is also set), followed by `auto_enable_ocr_workaround=True` (`"auto"`), then `skip_scanned_detection=True` (`"off"`), and default `"auto"` when none are enabled.

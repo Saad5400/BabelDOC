@@ -6,3 +6,6 @@ examples
 mkdocs.yml
 **/__pycache__
 *.pyc
+
+rust/target
+babeldoc/*.so

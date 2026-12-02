@@ -293,7 +293,7 @@ def _call_run_babeldoc(job_id, tmp_path):
                                   progress_base=2.0)
 
 
-def test_a_finished_run_banks_its_coverage_on_the_job(babeldoc_stub, tmp_path):
+def test_a_finished_run_banks_its_coverage_on_the_job(babeldoc_stub, tmp_path):  # noqa: ARG001 - fixture installs test state
     job = jobs.create_job(b"%PDF-1.4\n", filename="x.pdf", lang_in="en",
                           lang_out="ar", fmt="translated", title=None)
 
@@ -373,7 +373,7 @@ def _run_as_worker(job_id: str) -> dict:
     return jobs.read_job(job_id)
 
 
-def test_a_good_run_reports_its_coverage_alongside_its_cost(run_job_stub,
+def test_a_good_run_reports_its_coverage_alongside_its_cost(run_job_stub,  # noqa: ARG001 - fixture installs test state
                                                             tmp_path):
     job = _run_as_worker(_submit(tmp_path))
 

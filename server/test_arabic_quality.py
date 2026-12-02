@@ -310,9 +310,9 @@ def _bare_translator(engine, source_text):
     translator.seen_latin_glosses = set()
 
     translate_input = ILTranslator.TranslateInput(source_text, [])
-    translator.pre_translate_paragraph = lambda *a, **k: (source_text, translate_input)
-    translator.generate_prompt_for_llm = lambda *a, **k: f"PROMPT::{source_text}"
-    translator.parse_translate_output = lambda *a, **k: []
+    translator.pre_translate_paragraph = lambda *_a, **_k: (source_text, translate_input)
+    translator.generate_prompt_for_llm = lambda *_a, **_k: f"PROMPT::{source_text}"
+    translator.parse_translate_output = lambda *_a, **_k: []
     return translator
 
 
@@ -421,7 +421,7 @@ def test_glossary_rows_no_longer_emit_bare_latin(cs_glossary, text, source_term,
     assert any("؀" <= ch <= "ۿ" for ch in entries[source_term])
 
 
-def test_glossary_has_no_duplicate_sources(cs_glossary):
+def test_glossary_has_no_duplicate_sources(cs_glossary):  # noqa: ARG001 - fixture installs test state
     from pathlib import Path
 
     from server import config
@@ -631,7 +631,7 @@ def _batch_run(source, output):
     batch.translation_config.add_formula_placehold_hint = False
     batch.total_count = batch.ok_count = batch.fallback_count = 0
     batch.calc_token_count = lambda text: len(text.split())
-    batch._build_llm_prompt = lambda **kwargs: "BATCH PROMPT"
+    batch._build_llm_prompt = lambda **_kwargs: "BATCH PROMPT"
 
     paragraph = _paragraph()
     paragraph.layout_label = "plain text"

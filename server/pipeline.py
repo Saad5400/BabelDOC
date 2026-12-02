@@ -221,7 +221,7 @@ def _is_arabic(char: str) -> bool:
     return any(low <= point <= high for low, high in _ARABIC_RANGES)
 
 
-class SourceLanguageRefused(RuntimeError):
+class SourceLanguageRefused(RuntimeError):  # noqa: N818 - existing exception type
     """The document is already written in the language we would translate to.
 
     Raised before a single provider call is made, so the run costs nothing.
@@ -317,7 +317,7 @@ def analyze_input(pdf_path: Path) -> dict:
     }
 
 
-class _ScannedAfterAll(RuntimeError):
+class _ScannedAfterAll(RuntimeError):  # noqa: N818 - existing exception type
     """babeldoc's scanned detector disagreed with ours, mid-run.
 
     Internal to this module: `run_job` catches it and re-runs the document
@@ -329,7 +329,7 @@ class _ScannedAfterAll(RuntimeError):
 def _run_cmd(argv: list[str], job_id: str, stage: str, *,
              progress_file: Path | None = None, timeout: float = 3600) -> None:
     if progress_file is None:
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)  # noqa: S603 - arguments are passed directly, without a shell
         stdout, stderr, returncode = proc.stdout, proc.stderr, proc.returncode
     else:
         started = time.monotonic()
@@ -349,7 +349,7 @@ def _run_cmd(argv: list[str], job_id: str, stage: str, *,
             except (OSError, ValueError, KeyError, TypeError):
                 pass  # progress is advisory; never fail the document for it
 
-        with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,  # noqa: S603 - arguments are passed directly, without a shell
                               text=True) as proc:
             try:
                 while True:
@@ -427,6 +427,7 @@ def _run_babeldoc(job_id: str, input_pdf: Path, out_dir: Path, *, lang_in: str,
         ocr_workaround=scanned,
         glossaries=glossaries,
         auto_extract_glossary=False,
+        use_fork_layout=True,  # All server formats report fork translation coverage.
         translation_sidecar_path=sidecar_path,
         image_text_regions=image_text_regions,
     )

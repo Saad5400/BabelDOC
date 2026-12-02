@@ -2,7 +2,6 @@
 
 import json
 import logging
-import os
 import queue
 import shutil
 import threading
@@ -52,7 +51,7 @@ def write_job(job: dict) -> None:
     with _LOCK:
         tmp = path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(job, indent=2))
-        os.replace(tmp, path)
+        tmp.replace(path)
 
 
 def update_job(job_id: str, **fields) -> dict | None:

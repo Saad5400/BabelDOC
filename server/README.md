@@ -1,6 +1,6 @@
 # doctranslate engine
 
-Internal HTTP wrapper around this BabelDOC fork (`arabic-rtl`): layout-preserving
+Internal HTTP wrapper around this BabelDOC fork (`main`): layout-preserving
 PDF translation (EN→AR primary), including the scanned-PDF OCR pipeline. Built to
 sit behind catodemy as an arms-length service (AGPL boundary: this whole repo,
 wrapper included, is public).

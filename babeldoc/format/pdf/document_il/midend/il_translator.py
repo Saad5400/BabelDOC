@@ -107,7 +107,7 @@ def _has_arabic_diacritics(text: str) -> bool:
 
 
 def _fix_arabic_operator_spacing(text: str) -> str:
-    def repl(m: "re.Match[str]") -> str:
+    def repl(m: re.Match[str]) -> str:
         op = m.group(1)
         before = text[m.start() - 1] if m.start() > 0 else ""
         after = text[m.end()] if m.end() < len(text) else ""
@@ -182,7 +182,7 @@ def _protected_source_tokens(source_text: str) -> list[str]:
     return sorted(set(tokens), key=len, reverse=True)
 
 
-def _spaced_variant_pattern(token: str) -> "re.Pattern[str] | None":
+def _spaced_variant_pattern(token: str) -> re.Pattern[str] | None:
     """Regex matching ``token`` with optional whitespace injected at its seams.
 
     Whitespace is allowed only BETWEEN characters and only where one side is a
@@ -278,7 +278,7 @@ def dedupe_latin_gloss_parentheticals(
     local_seen = set(seen)
     newly_seen: set[str] = set()
 
-    def repl(match: "re.Match[str]") -> str:
+    def repl(match: re.Match[str]) -> str:
         key = re.sub(r"\s+", " ", match.group(1)).strip().lower()
         if key in source_parentheticals:
             return match.group(0)
@@ -813,7 +813,7 @@ class ILTranslator:
     ):
         self.translate_engine = translate_engine
         self.translation_config = translation_config
-        self.font_mapper = FontMapper(translation_config)
+        self.font_mapper = FontMapper.for_stage(translation_config)
         self.shared_context_cross_split_part = (
             translation_config.shared_context_cross_split_part
         )
@@ -1931,7 +1931,7 @@ class ILTranslator:
                     self.translation_config.raise_if_cancelled()
                     if attempt > 0:
                         # Exponential backoff with jitter: ~1s, ~2s.
-                        time.sleep(2 ** (attempt - 1) + random.uniform(0, 0.5))
+                        time.sleep(2 ** (attempt - 1) + random.uniform(0, 0.5))  # noqa: S311 - retry jitter
 
                     llm_translate_tracker = tracker.new_llm_translate_tracker()
                     try:

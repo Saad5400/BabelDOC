@@ -286,7 +286,7 @@ def test_repeated_gloss_fonts_are_parsed_once_per_document(monkeypatch):
     monkeypatch.setattr(pdf_creater, "_glyph_unicode_from_font_program", track)
     # Each HTML insertion embeds another copy of the same font programs.
     fonts = _FONT_CACHE[(HEADING, GLOSS)]
-    for index in range(3):
+    for _ in range(3):
         page = doc.new_page()
         page.insert_htmlbox(pymupdf.Rect(30, 30, 500, 300),
             f'<div>{HEADING}</div><p>{GLOSS}</p>', css=fonts.css,

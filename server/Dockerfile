@@ -1,5 +1,16 @@
 # doctranslate engine — build context is the REPO ROOT:
 #   docker build -f server/Dockerfile -t doctranslate .
+FROM rust:1.100.1-slim AS wheel
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv pkg-config cmake zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY pyproject.toml README.md LICENSE ./
+COPY rust rust
+COPY babeldoc babeldoc
+RUN python3 -m venv /build-env \
+    && /build-env/bin/pip install maturin==1.15.0 \
+    && /build-env/bin/maturin build --locked --release -i /build-env/bin/python -o /wheels
+
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -32,12 +43,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # of a 3 GB cap the translation pass wants for itself.
 
 WORKDIR /app
-COPY . /app
+COPY server /app/server
+COPY --from=wheel /wheels /tmp/wheels
 
 # Every dependency at the version pinned in server/constraints.txt: an
 # unpinned rebuild once pulled bitstring 5.0, which broke babeldoc's PDF writer.
-RUN pip install -c /app/server/constraints.txt -e /app -r /app/server/requirements.txt \
-    && pip check
+RUN pip install -c /app/server/constraints.txt /tmp/wheels/*.whl -r /app/server/requirements.txt \
+    && pip check && rm -rf /tmp/wheels
 
 # Pre-download babeldoc assets (fonts + onnx layout model) into the image so
 # first boot in prod does not depend on external downloads. babeldoc caches

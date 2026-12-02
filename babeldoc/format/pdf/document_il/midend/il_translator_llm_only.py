@@ -13,28 +13,22 @@ from babeldoc.format.pdf.document_il import Page
 from babeldoc.format.pdf.document_il import PdfFont
 from babeldoc.format.pdf.document_il import PdfParagraph
 from babeldoc.format.pdf.document_il.midend import il_translator
-from babeldoc.format.pdf.document_il.midend.il_translator import (
-    ARABIC_STYLE_ADDENDUM,
-    CJK_CHARS_RE,
-    _is_arabic_lang,
-)
+from babeldoc.format.pdf.document_il.midend.il_translator import ARABIC_STYLE_ADDENDUM
+from babeldoc.format.pdf.document_il.midend.il_translator import CJK_CHARS_RE
 from babeldoc.format.pdf.document_il.midend.il_translator import (
     DocumentTranslateTracker,
 )
 from babeldoc.format.pdf.document_il.midend.il_translator import ILTranslator
-from babeldoc.format.pdf.document_il.midend.il_translator import (
-    count_translation_coverage,
-)
-from babeldoc.format.pdf.document_il.midend.il_translator import (
-    is_code_shaped_input,
-)
-from babeldoc.format.pdf.document_il.midend.il_translator import (
-    is_untranslated_prose,
-)
 from babeldoc.format.pdf.document_il.midend.il_translator import PageTranslateTracker
 from babeldoc.format.pdf.document_il.midend.il_translator import (
     ParagraphTranslateTracker,
 )
+from babeldoc.format.pdf.document_il.midend.il_translator import _is_arabic_lang
+from babeldoc.format.pdf.document_il.midend.il_translator import (
+    count_translation_coverage,
+)
+from babeldoc.format.pdf.document_il.midend.il_translator import is_code_shaped_input
+from babeldoc.format.pdf.document_il.midend.il_translator import is_untranslated_prose
 from babeldoc.format.pdf.document_il.utils.fontmap import FontMapper
 from babeldoc.format.pdf.document_il.utils.paragraph_helper import is_cid_paragraph
 from babeldoc.format.pdf.document_il.utils.paragraph_helper import (
@@ -155,7 +149,7 @@ class ILTranslatorLLMOnly:
     ):
         self.translate_engine = translate_engine
         self.translation_config = translation_config
-        self.font_mapper = FontMapper(translation_config)
+        self.font_mapper = FontMapper.for_stage(translation_config)
         self.shared_context_cross_split_part = (
             translation_config.shared_context_cross_split_part
         )

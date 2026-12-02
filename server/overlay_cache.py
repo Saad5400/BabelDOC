@@ -11,6 +11,7 @@ import logging
 import tempfile
 import threading
 import time
+from importlib.resources import files
 from pathlib import Path
 
 from server import compose
@@ -24,14 +25,13 @@ MAX_BYTES = 256 * 1024 * 1024
 TTL_SECONDS = 24 * 3600
 # Rendering changes get a fresh namespace even if an operator forgets to bump
 # a version. Cover the renderers and font/text repair code, not user filenames.
+_SERVER = files("server")
 _SOURCE_FILES = (
-    "server/interlinear.py", "server/page_fonts.py", "server/vocab_pages.py",
-    "server/raster_gate.py", "server/compose.py", "server/pdf_tiles.py",
-    "babeldoc/format/pdf/document_il/backend/pdf_creater.py",
+    _SERVER / "interlinear.py", _SERVER / "page_fonts.py", _SERVER / "vocab_pages.py",
+    _SERVER / "raster_gate.py", _SERVER / "compose.py", _SERVER / "pdf_tiles.py",
+    files("babeldoc") / "format/pdf/document_il/backend/pdf_creater.py",
 )
-_ROOT = Path(__file__).resolve().parent.parent
-_REVISION = hashlib.sha256(b"".join((_ROOT / name).read_bytes()
-                                   for name in _SOURCE_FILES)).hexdigest()
+_REVISION = hashlib.sha256(b"".join(path.read_bytes() for path in _SOURCE_FILES)).hexdigest()
 
 
 def _prune(root: Path) -> None:
@@ -59,7 +59,7 @@ def render(original: bytes, sidecar: dict, *, style: str,
         original, sidecar, style=style, options=options, vocab=vocab))
 
 
-def render_dual(original: bytes, translated: bytes, format: str, *,
+def render_dual(original: bytes, translated: bytes, format: str, *,  # noqa: A002 - existing public format parameter
                 sidecar: dict | None = None, vocab: bool = True) -> bytes:
     digest = hashlib.sha256(original)
     digest.update(hashlib.sha256(translated).digest())

@@ -1,3 +1,4 @@
+import base64
 import copy
 from pathlib import Path
 
@@ -14,6 +15,8 @@ from babeldoc.format.pdf.document_il.frontend.il_creater_active_support import (
 
 
 def _orjson_default(value):
+    if isinstance(value, bytes):
+        return base64.b64encode(value).decode("ascii")
     if isinstance(value, LazyPassthroughInstruction):
         return value.materialize()
     raise TypeError

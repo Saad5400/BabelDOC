@@ -25,7 +25,6 @@ from babeldoc.format.pdf.document_il.utils.type3_font_metrics import (
     inverse_type3_font_size_for_tf,
 )
 from babeldoc.format.pdf.document_il.utils.zstd_helper import zstd_decompress
-from babeldoc.format.pdf.new_parser.pdf_token_serializer import serialize_pdf_token
 from babeldoc.format.pdf.translation_config import TranslateResult
 from babeldoc.format.pdf.translation_config import TranslationConfig
 from babeldoc.format.pdf.translation_config import WatermarkOutputMode
@@ -158,6 +157,18 @@ class CharacterRenderUnit(RenderUnit):
         return inverse_type3_font_size_for_tf(font, char_size)
 
 
+def _serialize_inline_value(value):
+    """Emit JSON-compatible parameters of caller-supplied inline image objects."""
+    if isinstance(value, dict):
+        return "<< " + " ".join(f"/{k.lstrip('/')} {_serialize_inline_value(v)}" for k, v in value.items()) + " >>"
+    if isinstance(value, list):
+        return "[" + " ".join(_serialize_inline_value(v) for v in value) + "]"
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return str(value).lower()
+    return str(value)
+
 class FormRenderUnit(RenderUnit):
     """Render unit for PDF forms."""
 
@@ -172,6 +183,13 @@ class FormRenderUnit(RenderUnit):
 
     def render(self, draw_op: BitStream, context: "RenderContext") -> None:
         form = self.form
+        if form.source_paint is not None:
+            draw_op.append(b"q ")
+            if form.relocation_transform:
+                draw_op.append(matrix_to_bytes(form.relocation_transform))
+            draw_op.append(form.source_paint)
+            draw_op.append(b" Q\n")
+            return
         draw_op.append(b"q ")
 
         # Apply relocation transform first if present (before passthrough instructions)
@@ -216,7 +234,7 @@ class FormRenderUnit(RenderUnit):
                     for key, value in params.items():
                         if key.startswith("/"):
                             key = key[1:]  # Remove leading slash
-                        draw_op.append(f"/{key} {serialize_pdf_token(value)} ".encode())
+                        draw_op.append(f"/{key} {_serialize_inline_value(value)} ".encode())
                 except json.JSONDecodeError:
                     pass
 
@@ -295,6 +313,13 @@ class CurveRenderUnit(RenderUnit):
 
     def render(self, draw_op: BitStream, context: "RenderContext") -> None:
         curve = self.curve
+        if curve.source_paint is not None:
+            draw_op.append(b"q ")
+            if curve.relocation_transform:
+                draw_op.append(matrix_to_bytes(curve.relocation_transform))
+            draw_op.append(curve.source_paint)
+            draw_op.append(b" Q\n")
+            return
         draw_op.append(b"q n ")
 
         # Apply relocation transform first if present (before passthrough instructions)
@@ -1036,7 +1061,7 @@ class PDFCreater:
         self.original_pdf_path = original_pdf_path
         self.docs = document
         self.font_path = translation_config.font
-        self.font_mapper = FontMapper(translation_config)
+        self.font_mapper = FontMapper.for_stage(translation_config)
         self.translation_config = translation_config
         self.mediabox_data = mediabox_data
 

@@ -26,7 +26,7 @@ from babeldoc.translator.translator import OpenAITranslator
 from babeldoc.translator.translator import set_translate_rate_limiter
 
 logger = logging.getLogger(__name__)
-__version__ = "0.6.4"
+__version__ = "0.8.1"
 
 
 def create_parser():
@@ -53,6 +53,22 @@ def create_parser():
         "--debug",
         action="store_true",
         help="Use debug logging level.",
+    )
+    parser.add_argument(
+        "--capture-stages",
+        action="store_true",
+        help="Write identity-preserving IR artifacts at stage boundaries.",
+    )
+    parser.add_argument(
+        "--capture-dir",
+        type=Path,
+        default=None,
+        help="Root directory for stage artifacts.",
+    )
+    parser.add_argument(
+        "--deterministic-output",
+        action="store_true",
+        help="Use fixed producer timestamp and PDF trailer IDs.",
     )
     parser.add_argument(
         "--warmup",
@@ -216,7 +232,7 @@ def create_parser():
         type=str,
         choices=["watermarked", "no_watermark", "both"],
         default="watermarked",
-        help="Control watermark output mode: 'watermarked' (default) adds watermark to translated PDF, 'no_watermark' doesn't add watermark, 'both' outputs both versions.",
+        help="[DEPRECATED] Watermarks are no longer added; this option still controls output file names and count.",
     )
     translation_group.add_argument(
         "--max-pages-per-part",
@@ -226,7 +242,7 @@ def create_parser():
     translation_group.add_argument(
         "--no-watermark",
         action="store_true",
-        help="[DEPRECATED] Use --watermark-output-mode=no_watermark instead. Do not add watermark to the translated PDF.",
+        help="[DEPRECATED] Watermarks are no longer added; this option still affects output file names and count.",
     )
     translation_group.add_argument(
         "--report-interval",
@@ -250,13 +266,56 @@ def create_parser():
         "--skip-scanned-detection",
         action="store_true",
         default=False,
-        help="Skip scanned document detection (speeds up processing for non-scanned documents)",
+        help=(
+            "Skip scanned document detection. When --ocr-mode is unset and "
+            "--ocr-workaround/--auto-enable-ocr-workaround are not set, resolves "
+            "to --ocr-mode=off; when combined with --ocr-mode=auto, skips "
+            "front-gate scan rejection while keeping per-paragraph OCR."
+        ),
     )
     translation_group.add_argument(
         "--ocr-workaround",
         action="store_true",
         default=False,
-        help="Add text fill background (experimental)",
+        help=(
+            "Force OCR text fill background on all text (legacy alias for "
+            "--ocr-mode=on when --ocr-mode is unset; takes precedence over "
+            "--auto-enable-ocr-workaround)."
+        ),
+    )
+    translation_group.add_argument(
+        "--ocr-mode",
+        type=str,
+        choices=["auto", "on", "off"],
+        default=None,
+        help=(
+            "OCR / scanned-document handling mode: 'auto' (default when unset: "
+            "blocks textless pure scans and classifies paragraphs on demand), "
+            "'on' (force OCR background fill on all text), or 'off' (skip scan "
+            "detection and disable OCR fill). Overrides --ocr-workaround and "
+            "--auto-enable-ocr-workaround (and --skip-scanned-detection for "
+            "'on'/'off'; 'auto' still honors --skip-scanned-detection)."
+        ),
+    )
+    translation_group.add_argument(
+        "--no-remove-occluded-text",
+        action="store_false",
+        dest="remove_occluded_text",
+        default=True,
+        help=(
+            "Keep occluded underlying text characters in-place instead of "
+            "filtering them out before paragraph grouping."
+        ),
+    )
+    translation_group.add_argument(
+        "--no-adaptive-ocr-mask",
+        action="store_false",
+        dest="adaptive_ocr_mask",
+        default=True,
+        help=(
+            "Use pure-white OCR mask boxes with black foreground text instead "
+            "of sampling local background colors."
+        ),
     )
     translation_group.add_argument(
         "--custom-system-prompt",
@@ -302,7 +361,11 @@ def create_parser():
         "--auto-enable-ocr-workaround",
         action="store_true",
         default=False,
-        help="Enable automatic OCR workaround. If a document is detected as heavily scanned, this will attempt to enable OCR processing and skip further scan detection. Note: This option interacts with `--ocr-workaround` and `--skip-scanned-detection`. See documentation for details. (default: False)",
+        help=(
+            "Legacy alias for --ocr-mode=auto when --ocr-mode is unset and "
+            "--ocr-workaround is False (default: False; auto is already the "
+            "default mode)."
+        ),
     )
     translation_group.add_argument(
         "--primary-font-family",
@@ -719,6 +782,9 @@ async def main():
             working_dir=working_dir,
             add_formula_placehold_hint=args.add_formula_placehold_hint,
             disable_same_text_fallback=args.disable_same_text_fallback,
+            capture_stages=args.capture_stages,
+            capture_dir=args.capture_dir,
+            deterministic_output=args.deterministic_output,
             glossaries=loaded_glossaries,
             pool_max_workers=args.pool_max_workers,
             auto_extract_glossary=args.auto_extract_glossary,
@@ -738,6 +804,9 @@ async def main():
             skip_formula_offset_calculation=args.skip_formula_offset_calculation,
             metadata_extra_data=args.metadata_extra_data,
             term_pool_max_workers=args.term_pool_max_workers,
+            ocr_mode=args.ocr_mode,
+            remove_occluded_text=args.remove_occluded_text,
+            adaptive_ocr_mask=args.adaptive_ocr_mask,
         )
 
         def nop(_x):

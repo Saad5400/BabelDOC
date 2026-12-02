@@ -242,8 +242,8 @@ def test_ocr_prep_leaves_kept_pages_alone(tmp_path, monkeypatch, keep,
     # A tesseract that finds nothing: parse_hocr is stubbed to [], so the
     # only thing left to observe is the strip.
     monkeypatch.setattr(ocr_prep.subprocess, "run",
-                        lambda argv, **kw: seen.append(argv))
-    monkeypatch.setattr(ocr_prep, "parse_hocr", lambda path: [])
+                        lambda argv, **_kw: seen.append(argv))
+    monkeypatch.setattr(ocr_prep, "parse_hocr", lambda _path: [])
     monkeypatch.setattr(ocr_prep.sys, "argv",
                         ["ocr_prep.py", "--keep-pages", keep,
                          str(src), str(dst)])
@@ -263,8 +263,8 @@ def test_ocr_prep_passes_the_language_through(tmp_path, monkeypatch):
     dst = tmp_path / "out.pdf"
     seen = []
     monkeypatch.setattr(ocr_prep.subprocess, "run",
-                        lambda argv, **kw: seen.append(argv))
-    monkeypatch.setattr(ocr_prep, "parse_hocr", lambda path: [])
+                        lambda argv, **_kw: seen.append(argv))
+    monkeypatch.setattr(ocr_prep, "parse_hocr", lambda _path: [])
     monkeypatch.setattr(ocr_prep.sys, "argv",
                         ["ocr_prep.py", "--lang", "eng+ara",
                          str(src), str(dst)])

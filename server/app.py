@@ -483,7 +483,7 @@ def _cmd_version(argv: tuple[str, ...]) -> str:
         return cached
 
     try:
-        out = subprocess.run(list(argv), capture_output=True, text=True,
+        out = subprocess.run(list(argv), capture_output=True, text=True,  # noqa: S603 - arguments are passed directly, without a shell
                              timeout=15)
         first = (out.stdout or out.stderr).strip().splitlines()
         version = first[0] if first else "unknown"
@@ -542,7 +542,7 @@ async def create_job(
     file: UploadFile = File(...),
     lang_in: str = Form("en"),
     lang_out: str = Form("ar"),
-    format: str = Form("translated"),
+    format: str = Form("translated"),  # noqa: A002 - existing public format parameter
     title: str | None = Form(None),
 ):
     if format not in config.VALID_FORMATS:
@@ -639,7 +639,7 @@ def _pdf_attachment(filename: str | None, suffix: str = "") -> dict[str, str]:
 async def compose_dual(
     original: UploadFile = File(...),
     translated: UploadFile = File(...),
-    format: str = Form(...),
+    format: str = Form(...),  # noqa: A002 - existing public format parameter
     sidecar: UploadFile | None = File(None),
     vocab: str = Form("1"),
 ):

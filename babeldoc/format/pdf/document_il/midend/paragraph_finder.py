@@ -8,7 +8,6 @@ import pymupdf
 
 from babeldoc.babeldoc_exception.BabelDOCException import ExtractTextError
 from babeldoc.format.pdf.document_il import Box
-from babeldoc.format.pdf.document_il import VisualBbox
 from babeldoc.format.pdf.document_il import Document
 from babeldoc.format.pdf.document_il import GraphicState
 from babeldoc.format.pdf.document_il import Page
@@ -17,10 +16,15 @@ from babeldoc.format.pdf.document_il import PdfLine
 from babeldoc.format.pdf.document_il import PdfParagraph
 from babeldoc.format.pdf.document_il import PdfParagraphComposition
 from babeldoc.format.pdf.document_il import PdfRectangle
+from babeldoc.format.pdf.document_il import VisualBbox
+from babeldoc.format.pdf.document_il.midend.styles_and_formulas import (
+    build_code_font_ids,
+)
 from babeldoc.format.pdf.document_il.utils.fontmap import FontMapper
 from babeldoc.format.pdf.document_il.utils.formular_helper import (
     collect_page_formula_font_ids,
 )
+from babeldoc.format.pdf.document_il.utils.layout_helper import BULLET_POINT_PATTERN
 from babeldoc.format.pdf.document_il.utils.layout_helper import (
     HEIGHT_NOT_USFUL_CHAR_IN_CHAR,
 )
@@ -31,18 +35,12 @@ from babeldoc.format.pdf.document_il.utils.layout_helper import build_layout_ind
 from babeldoc.format.pdf.document_il.utils.layout_helper import calculate_iou_for_boxes
 from babeldoc.format.pdf.document_il.utils.layout_helper import get_char_unicode_string
 from babeldoc.format.pdf.document_il.utils.layout_helper import get_character_layout
-from babeldoc.format.pdf.document_il.utils.layout_helper import BULLET_POINT_PATTERN
 from babeldoc.format.pdf.document_il.utils.layout_helper import is_bullet_point
 from babeldoc.format.pdf.document_il.utils.layout_helper import (
     is_character_in_formula_layout,
 )
+from babeldoc.format.pdf.document_il.utils.layout_helper import is_ocr_sandwich_page
 from babeldoc.format.pdf.document_il.utils.layout_helper import is_text_layout
-from babeldoc.format.pdf.document_il.utils.layout_helper import (
-    is_ocr_sandwich_page,
-)
-from babeldoc.format.pdf.document_il.midend.styles_and_formulas import (
-    build_code_font_ids,
-)
 from babeldoc.format.pdf.document_il.utils.paragraph_helper import is_cid_paragraph
 from babeldoc.format.pdf.document_il.utils.style_helper import BLACK
 from babeldoc.format.pdf.document_il.utils.style_helper import INDIGO
@@ -192,7 +190,7 @@ class ParagraphFinder:
 
     def __init__(self, translation_config: TranslationConfig):
         self.translation_config = translation_config
-        self.font_mapper = FontMapper(translation_config)
+        self.font_mapper = FontMapper.for_stage(translation_config)
 
     def _preprocess_formula_layouts(self, page: Page):
         """

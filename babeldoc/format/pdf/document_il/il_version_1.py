@@ -670,6 +670,24 @@ class PdfCharacter:
             "type": "Attribute",
         },
     )
+    visual_roundtrip_text_scale_x: float | None = field(
+        default=None,
+        metadata={
+            "type": "Attribute",
+        },
+    )
+    visual_roundtrip_text_scale_y: float | None = field(
+        default=None,
+        metadata={
+            "type": "Attribute",
+        },
+    )
+    visual_roundtrip_text_render_mode: int | None = field(
+        default=None,
+        metadata={
+            "type": "Attribute",
+        },
+    )
     pdf_character_id: int | None = field(
         default=None,
         metadata={
@@ -835,6 +853,8 @@ class PdfCurve:
         },
     )
 
+    source_paint: bytes | None = field(default=None, repr=False, metadata={"type": "Ignore"})
+
 
 @dataclass(slots=True)
 class PdfForm:
@@ -920,6 +940,8 @@ class PdfForm:
             "required": True,
         },
     )
+
+    source_paint: bytes | None = field(default=None, repr=False, metadata={"type": "Ignore"})
 
 
 @dataclass(slots=True)

@@ -59,11 +59,9 @@ def parse_pdf(
     working_dir: str | Path | None = None,
     debug: bool = False,
 ) -> il_version_1.Document:
-    from babeldoc.format.pdf.new_parser.native_parse import (
-        parse_with_new_parser_to_legacy_ir,
-    )
+    from babeldoc.rust_parser_service import parse_pdf_to_il
 
-    return parse_with_new_parser_to_legacy_ir(
+    return parse_pdf_to_il(
         pdf_path,
         pages=page_ranges,
         working_dir=working_dir,
@@ -728,7 +726,7 @@ def draw_clustered_lines_to_image(
 def main(argv: list[str] | None = None):
     logging.basicConfig(level=logging.INFO, handlers=[RichHandler()])
     parser = argparse.ArgumentParser(
-        description="Agent-only debug helper: extract native-parser character boxes and clustered line images."
+        description="Debug helper: extract native-parser character boxes and clustered line images."
     )
     parser.add_argument("pdf", nargs="+", help="PDF path(s) to inspect.")
     parser.add_argument("--pages", help="Optional BabelDOC page range, e.g. 1-3.")

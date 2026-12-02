@@ -13,21 +13,28 @@ jobs:
     name: Package and lightweight PDF smoke
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
+      - name: Select Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup default 1.100.1
+
       - name: Cache BabelDOC assets
-        uses: actions/cache@v5
+        uses: actions/cache@v6.1.0
         with:
           path: ~/.cache/babeldoc
           key: babeldoc-assets-${{ hashFiles('babeldoc/assets/embedding_assets_metadata.py') }}
 
       - name: Setup uv with Python 3.12
-        uses: astral-sh/setup-uv@85856786d1ce8acfbcc2f13a5f3fbd6b938f9f41 # v7.1.2
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.12"
-          enable-cache: true
+          enable-cache: auto
+          prune-cache: true
           cache-dependency-glob: "uv.lock"
           activate-environment: true
 
@@ -47,9 +54,34 @@ jobs:
 
       - name: Lightweight no-secret PDF E2E
         run: |
+          smoke_output="$(mktemp -d)"
           uv run babeldoc \
             --openai \
             --openai-api-key ci-dummy-key \
             --files examples/ci/test.pdf \
+            --output "$smoke_output" \
             --only-parse-generate-pdf \
             --skip-scanned-detection
+          test -n "$(find "$smoke_output" -maxdepth 1 -type f -name '*.pdf' -print -quit)" || {
+            echo "PDF smoke completed without producing an output PDF."
+            exit 1
+          }
+
+  rtl-server:
+    name: Arabic RTL server regression suite
+    runs-on: ubuntu-latest
+    services:
+      gotenberg:
+        image: gotenberg/gotenberg:8.36.0-libreoffice
+        ports:
+          - 3000:3000
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the server image and run its import and layout smoke check
+        run: docker build -t babeldoc-server-check -f server/Dockerfile .
+      - name: Run the server suite with the image's pinned runtime
+        run: |
+          docker run --rm --network host -e HOME=/opt/babeldoc-cache babeldoc-server-check \
+            sh -ec 'pip install pytest && python -m pytest -q server'

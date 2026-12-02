@@ -11,25 +11,25 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent
-sys.path.insert(0, str(REPO))
+import babeldoc.format.pdf.high_level as high_level
+from babeldoc.docvision.doclayout import DocLayoutModel
+from babeldoc.format.pdf.high_level import async_translate
+from babeldoc.format.pdf.translation_config import TranslationConfig
+from babeldoc.format.pdf.translation_config import WatermarkOutputMode
+from babeldoc.glossary import Glossary
+from babeldoc.translator.translator import set_translate_rate_limiter
+from server import compose
+from server import config
+from server import interlinear
+from server.cost import CostTrackingTranslator
 
 input_pdf = Path(sys.argv[1]).resolve()
 out_dir = Path(sys.argv[2]).resolve()
 out_dir.mkdir(parents=True, exist_ok=True)
 
-import babeldoc.format.pdf.high_level as high_level
-from babeldoc.docvision.doclayout import DocLayoutModel
-from babeldoc.format.pdf.high_level import async_translate
-from babeldoc.format.pdf.translation_config import TranslationConfig, WatermarkOutputMode
-from babeldoc.glossary import Glossary
-from babeldoc.translator.translator import set_translate_rate_limiter
-from server.cost import CostTrackingTranslator
-from server import compose, config, interlinear
-
 prep_pdf = out_dir / "prep.pdf"
 regions_json = out_dir / "regions.json"
-subprocess.run([sys.executable, str(config.IMAGE_PREP_SCRIPT),
+subprocess.run([sys.executable, str(config.IMAGE_PREP_SCRIPT),  # noqa: S603 - arguments are passed directly, without a shell
                 str(input_pdf), str(prep_pdf), str(regions_json)], check=True)
 regions = json.loads(regions_json.read_text())
 use_prep = bool(regions.get("pages"))

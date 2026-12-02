@@ -312,7 +312,7 @@ def _strip_columns(rows: list[dict], fonts: PageFonts,
     columns: list[list[tuple[dict, float]]] = [[]]
     used = 0.0
 
-    for row, height in zip(rows, heights):
+    for row, height in zip(rows, heights, strict=True):
         # Greedy sequential fill against the balanced target — keeps the
         # reading order (right column first on an RTL page) while ending
         # with roughly equal columns, which is what minimises the strip.

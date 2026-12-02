@@ -25,7 +25,6 @@ from babeldoc.format.pdf.document_il.utils.formular_helper import update_formula
 from babeldoc.format.pdf.document_il.utils.layout_helper import BULLET_POINT_PATTERN
 from babeldoc.format.pdf.document_il.utils.layout_helper import box_to_tuple
 from babeldoc.format.pdf.translation_config import TranslationConfig
-from babeldoc.format.pdf.translation_config import WatermarkOutputMode
 
 logger = logging.getLogger(__name__)
 
@@ -890,6 +889,7 @@ class TypesettingUnit:
     ):
         """Transform a curve for formula relocation."""
         new_curve = PdfCurve(
+            source_paint=curve.source_paint,
             box=curve.box,
             graphic_state=curve.graphic_state,
             pdf_path=list(curve.pdf_path),
@@ -962,6 +962,7 @@ class TypesettingUnit:
     ):
         """Transform a form for formula relocation."""
         new_form = PdfForm(
+            source_paint=form.source_paint,
             box=form.box,
             graphic_state=form.graphic_state,
             pdf_matrix=form.pdf_matrix,
@@ -1085,7 +1086,7 @@ class _RtlBidiElement:
         self.text = text
 
     @classmethod
-    def from_unit(cls, unit: TypesettingUnit) -> "_RtlBidiElement":
+    def from_unit(cls, unit: TypesettingUnit) -> _RtlBidiElement:
         text = unit.try_get_unicode()
         if text is None and unit.formular:
             text = "".join(
@@ -1096,7 +1097,7 @@ class _RtlBidiElement:
         return cls(unit, None, unit.bidi_class, text or "")
 
     @classmethod
-    def from_formula_char(cls, char) -> "_RtlBidiElement":
+    def from_formula_char(cls, char) -> _RtlBidiElement:
         text = char.char_unicode or ""
         if not text:
             # Glyph with no unicode at all: preserved source content, keep it
@@ -1157,7 +1158,7 @@ class Typesetting:
     RASTER_LABEL_MAX_GROWTH = 2.2
 
     def __init__(self, translation_config: TranslationConfig):
-        self.font_mapper = FontMapper(translation_config)
+        self.font_mapper = FontMapper.for_stage(translation_config)
         self.translation_config = translation_config
         self.lang_code = self.translation_config.lang_out.upper()
         self.is_cjk = (
@@ -1404,7 +1405,7 @@ class Typesetting:
         )
 
     def _legibility_min_scale(
-        self, typesetting_units: list["TypesettingUnit"]
+        self, typesetting_units: list[TypesettingUnit]
     ) -> float:
         """Smallest scale this paragraph may be shrunk to.
 
@@ -1438,7 +1439,7 @@ class Typesetting:
         self,
         paragraph: il_version_1.PdfParagraph,
         page: il_version_1.Page,
-        typeset_units: list["TypesettingUnit"],
+        typeset_units: list[TypesettingUnit],
         scale: float,
     ) -> None:
         """Write a finished layout onto the paragraph and page."""
@@ -1459,11 +1460,11 @@ class Typesetting:
         self,
         paragraph: il_version_1.PdfParagraph,
         page: il_version_1.Page,
-        overflow_candidate: tuple[float, list["TypesettingUnit"]] | None,
+        overflow_candidate: tuple[float, list[TypesettingUnit]] | None,
         min_scale: float,
-        final_typeset_units: list["TypesettingUnit"] | None,
+        final_typeset_units: list[TypesettingUnit] | None,
         apply_layout: bool,
-    ) -> tuple[float, list["TypesettingUnit"] | None]:
+    ) -> tuple[float, list[TypesettingUnit] | None]:
         """Give up on fitting and draw the paragraph at the legibility floor.
 
         The old code returned `min_scale` with nothing laid out, which — on the
@@ -2303,12 +2304,6 @@ class Typesetting:
                 for font in xobj.pdf_font:
                     if font.font_id:
                         fonts[xobj.xobj_id][font.font_id] = font
-        if (
-            page.page_number == 0
-            and self.translation_config.watermark_output_mode
-            == WatermarkOutputMode.Watermarked
-        ):
-            self.add_watermark(page)
         try:
             para_index = index.Index()
             para_map = {}
@@ -2820,7 +2815,7 @@ class Typesetting:
     def _build_rtl_line_elements(
         self,
         line_units: list[TypesettingUnit],
-    ) -> list["_RtlBidiElement"]:
+    ) -> list[_RtlBidiElement]:
         elements: list[_RtlBidiElement] = []
         for unit in line_units:
             formular = unit.formular
@@ -2839,7 +2834,7 @@ class Typesetting:
 
     def _resolve_rtl_neutrals(
         self,
-        elements: list["_RtlBidiElement"],
+        elements: list[_RtlBidiElement],
         classes: list[str],
     ) -> list[str]:
         """Resolve neutral elements against their strong neighbours.

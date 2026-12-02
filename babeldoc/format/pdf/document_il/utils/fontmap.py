@@ -35,6 +35,11 @@ class PrimaryFontFamily(enum.IntEnum):
 class FontMapper:
     stage_name = "Add Fonts"
 
+    @classmethod
+    def for_stage(cls, config):
+        """Reuse the mapper owned by an RTL part across its sequential stages."""
+        return getattr(config, "rtl_font_mapper", None) or cls(config)
+
     def __init__(self, translation_config: TranslationConfig):
         self.translation_config = translation_config
         assert translation_config.primary_font_family in [

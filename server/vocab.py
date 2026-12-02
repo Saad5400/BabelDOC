@@ -208,7 +208,8 @@ def _undiacritise(text: str) -> str:
     """
     try:
         from babeldoc.format.pdf.document_il.midend.il_translator import (
-            postprocess_arabic_translation)
+            postprocess_arabic_translation,
+        )
     except Exception:  # noqa: BLE001 - a gloss with tashkeel beats no gloss
         logger.exception("vocab: the Arabic post-processor is unavailable; "
                          "meanings ship as the model wrote them")

@@ -92,6 +92,7 @@ def test_dual_layout_cache_keys_include_both_pdfs_layout_and_vocab(tmp_path, mon
 
 def test_endpoint_refuses_an_overlay_missing_most_translations(client, monkeypatch):
     import pymupdf
+
     from server.conftest import TOKEN
     with pymupdf.open() as doc:
         doc.new_page()

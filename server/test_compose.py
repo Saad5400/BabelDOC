@@ -757,6 +757,7 @@ def test_the_dual_carries_no_empty_info_entries(client):
 
 def test_native_side_by_side_preserves_scaled_uri_links(monkeypatch):
     import pymupdf
+
     from server import compose
     with pymupdf.open() as source:
         page = source.new_page(width=200, height=300)

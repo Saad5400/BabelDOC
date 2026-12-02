@@ -241,7 +241,7 @@ class Gate:
                     raise self._busy(label, started)
                 try:
                     await asyncio.wait_for(ticket.event.wait(), remaining)
-                except (asyncio.TimeoutError, TimeoutError):
+                except TimeoutError:
                     raise self._busy(label, started) from None
                 ticket.event.clear()
                 with self._lock:

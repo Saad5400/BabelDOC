@@ -36,15 +36,12 @@ from babeldoc.format.pdf.document_il.utils.layout_helper import (
 from babeldoc.format.pdf.document_il.utils.layout_helper import (
     is_curve_overlapping_with_paragraphs,
 )
-from babeldoc.format.pdf.document_il.utils.layout_helper import (
-    is_ocr_sandwich_page,
-)
+from babeldoc.format.pdf.document_il.utils.layout_helper import is_ocr_sandwich_page
 from babeldoc.format.pdf.document_il.utils.layout_helper import is_same_style
 from babeldoc.format.pdf.document_il.utils.spatial_analyzer import (
     is_element_contained_in_formula,
 )
 from babeldoc.format.pdf.translation_config import TranslationConfig
-
 
 # Font-name heuristics for monospace/code fonts (checked against the base font
 # name, lowercased, after stripping any subset prefix like "ABCDEF+").
@@ -183,7 +180,7 @@ class StylesAndFormulas:
 
     def __init__(self, translation_config: TranslationConfig):
         self.translation_config = translation_config
-        self.font_mapper = FontMapper(translation_config)
+        self.font_mapper = FontMapper.for_stage(translation_config)
         # Identities of PdfFormula objects created from code paragraphs.
         # These must never be split or converted back to translatable text.
         self._code_formula_ids: set[int] = set()
