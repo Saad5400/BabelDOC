@@ -124,6 +124,7 @@ def _collection_assignment(line: str) -> bool:
 
 
 _SPACED_LETTERS = re.compile(r"(?:\b[A-Za-z]\b\s+){3,}\b[A-Za-z]\b")
+_RETURN_KEYWORD = re.compile(r"^\s*r\s*e\s*t\s*u\s*r\s*n\b")
 _FUNCTION_HEADER = re.compile(r"def[A-Za-z_]\w*\([^()]*\):$")
 
 
@@ -149,7 +150,12 @@ def _proportional_code(lines: list[str]) -> bool:
         if not compact or compact.startswith("#"):
             continue
         try:
-            body = ast.parse(compact).body
+            # Compaction would turn "return x" into the identifier
+            # "returnx". Restore the keyword and keep operand boundaries so
+            # an English sentence starting with "return" still fails parsing.
+            keyword = _RETURN_KEYWORD.match(line)
+            statement = "return " + line[keyword.end():].strip() if keyword else compact
+            body = ast.parse(statement).body
         except (SyntaxError, ValueError, RecursionError):
             return False
         if len(body) != 1:
@@ -705,20 +711,25 @@ class StylesAndFormulas:
                         if char.char_unicode in CODE_SYNTAX_CHARS:
                             has_code_syntax = True
 
-            in_diagram = _diagram_code(paragraph, line_texts, diagram_regions)
-            if not total or (total < CODE_PARAGRAPH_MIN_CHARS and not in_diagram):
+            if not total:
                 continue
-            ratio = mono / total
-            mono_candidate = ratio > CODE_PARAGRAPH_MONO_RATIO and (
-                ratio >= CODE_PARAGRAPH_PURE_MONO_RATIO or has_code_syntax
+            in_diagram = _diagram_code(paragraph, line_texts, diagram_regions)
+            scalar_in_function = (
+                paragraph.xobj_id in letterspaced_functions
+                and len(line_texts) == 1
+                and re.fullmatch(r"\s*[A-Za-z_]\w*\s*=\s*[-+]?\d+(?:\.\d+)?\s*", line_texts[0])
             )
-            if not in_diagram and not (mono_candidate and is_code_block_text(" ".join(line_texts))):
-                scalar_in_function = (
-                    paragraph.xobj_id in letterspaced_functions
-                    and len(line_texts) == 1
-                    and re.fullmatch(r"\s*[A-Za-z_]\w*\s*=\s*[-+]?\d+(?:\.\d+)?\s*", line_texts[0])
+            if not in_diagram and not scalar_in_function:
+                if total < CODE_PARAGRAPH_MIN_CHARS:
+                    continue
+                ratio = mono / total
+                mono_candidate = ratio > CODE_PARAGRAPH_MONO_RATIO and (
+                    ratio >= CODE_PARAGRAPH_PURE_MONO_RATIO or has_code_syntax
                 )
-                if not scalar_in_function and not _proportional_code(line_texts):
+                if not (
+                    (mono_candidate and is_code_block_text(" ".join(line_texts)))
+                    or _proportional_code(line_texts)
+                ):
                     continue
 
             code_paragraphs.append((paragraph, all_chars))

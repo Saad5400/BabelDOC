@@ -48,14 +48,16 @@ def _outside_literal(prefix: bytes) -> bool:
 
 def _replace(page, content: bytes, start: int, end: int, pixmap) -> None:
     doc = page.parent
-    original_xref = page.get_contents()[0]
     image_xref = page.insert_image(page.rect, pixmap=pixmap, overlay=True)
     # This comes only from tiny decorative tiles. Do not turn a texture
     # compaction into a full-page OCR request.
     doc.xref_set_key(image_xref, "CatodemyTexture", "true")
-    inserted = doc.xref_stream(page.get_contents()[-1])
-    doc.update_stream(original_xref, content[:start] + inserted + content[end:])
-    page.set_contents(original_xref)
+    # The old content stream can also be referenced by another page with
+    # different resources. The appended image stream belongs to this placement.
+    replacement = page.get_contents()[-1]
+    inserted = doc.xref_stream(replacement)
+    doc.update_stream(replacement, content[:start] + inserted + content[end:])
+    page.set_contents(replacement)
 
 
 def _prune_unused_images(doc) -> None:
@@ -173,15 +175,15 @@ def compact(data: bytes) -> tuple[bytes, dict]:
                     tile_xref = tile_page.get_contents()[0]
                     texture.update_stream(tile_xref, content[start:end])
                     tile_page.set_contents(tile_xref)
-                    pixels = tile_page.get_pixmap(dpi=_DPI, alpha=False)
+                    pixels = tile_page.get_pixmap(dpi=_DPI, alpha=False, annots=False)
                     candidate.insert_pdf(
                         doc, from_page=page.number, to_page=page.number
                     )
                     test_page = candidate[0]
                     text = test_page.get_text()
-                    before = test_page.get_pixmap(dpi=_DPI, alpha=False).samples
+                    before = test_page.get_pixmap(dpi=_DPI, alpha=False, annots=False).samples
                     _replace(test_page, content, start, end, pixels)
-                    after = test_page.get_pixmap(dpi=_DPI, alpha=False).samples
+                    after = test_page.get_pixmap(dpi=_DPI, alpha=False, annots=False).samples
                     if before != after or test_page.get_text() != text:
                         continue
                     _replace(page, content, start, end, pixels)

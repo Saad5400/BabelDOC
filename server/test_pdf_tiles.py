@@ -118,3 +118,39 @@ def test_compaction_does_not_create_an_ocr_region_for_decorative_texture():
     with pymupdf.open(stream=source) as old, pymupdf.open(stream=result) as new:
         assert gather_regions(old[0]) == []
         assert gather_regions(new[0]) == []
+
+
+def test_compacting_shared_contents_preserves_each_pages_own_image():
+    with pymupdf.open(stream=tiled_pdf()) as doc:
+        original = doc[0].get_contents()[0]
+        name = doc[0].get_images()[0][7]
+        other = doc.new_page(width=200, height=200)
+        tile = pymupdf.Pixmap(pymupdf.csRGB, 5, 5, bytes([20, 70, 210] * 25), False)
+        other.insert_image(pymupdf.Rect(0, 0, 5, 5), pixmap=tile)
+        assert other.get_images()[0][7] == name
+        other.insert_font(fontname="helv")
+        other.set_contents(original)
+        source = doc.tobytes()
+    result, report = pdf_tiles.compact(source)
+    with pymupdf.open(stream=source) as old, pymupdf.open(stream=result) as new:
+        for a, b in zip(old, new, strict=True):
+            assert a.get_pixmap(dpi=216).samples == b.get_pixmap(dpi=216).samples
+            assert a.get_text() == b.get_text()
+    assert report["pages"] == 2
+
+
+def test_compacted_texture_does_not_bake_in_editable_annotations():
+    with pymupdf.open(stream=tiled_pdf()) as doc:
+        page = doc[0]
+        note = page.add_rect_annot(pymupdf.Rect(8, 40, 80, 65))
+        note.set_colors(fill=(1, 0, 0))
+        note.update()
+        source = doc.tobytes()
+    result, report = pdf_tiles.compact(source)
+    assert report["pages"] == 1
+    with pymupdf.open(stream=source) as old, pymupdf.open(stream=result) as new:
+        assert new[0].first_annot is not None
+        for annots in (False, True):
+            before = old[0].get_pixmap(dpi=216, annots=annots)
+            after = new[0].get_pixmap(dpi=216, annots=annots)
+            assert before.samples == after.samples

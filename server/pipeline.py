@@ -215,14 +215,22 @@ def _mixed_ocr_targets(pdf_path: Path, verdicts: list[str]) -> list[int]:
                 targets.append(number)
                 continue
             page = doc[number]
-            # Image boxes and text positions from PyMuPDF use the unrotated page frame.
-            bounds = page.rect * page.derotation_matrix
-            if not any((pymupdf.Rect(image["bbox"]) & bounds).get_area() >= 0.70 * bounds.get_area()
-                       for image in page.get_image_info()):
-                continue
             # Retain a genuine digital caption or heading. A folio alone does
             # not make the raster containing the body of a lecture readable.
-            if not any(any(c.isalpha() for c in w[4]) for w in page.get_text("words")):
+            if any(any(c.isalpha() for c in w[4]) for w in page.get_text("words")):
+                continue
+            # Compaction can turn decorative tiles into a single page-sized
+            # bitmap. Only request image hashes for pages that use these tiles.
+            decorative = {
+                xref for xref, *_ in page.get_images()
+                if xref and doc.xref_get_key(xref, "CatodemyTexture") == ("bool", "true")
+            }
+            bounds = page.rect * page.derotation_matrix
+            if any(
+                image.get("xref") not in decorative
+                and (pymupdf.Rect(image["bbox"]) & bounds).get_area() >= 0.70 * bounds.get_area()
+                for image in page.get_image_info(xrefs=bool(decorative))
+            ):
                 targets.append(number)
     return targets
 
@@ -327,18 +335,19 @@ def analyze_source_language(pdf_path: Path,
 def analyze_input(pdf_path: Path) -> dict:
     """Everything the input tells us before a penny is spent.
 
-    One read of the document, shared by the lane decision, the OCR page
+    Page classifications are shared by the lane decision, the OCR page
     selection and the source-language check. `POST /v1/jobs` can call this on
     the uploaded bytes and refuse a `language.verdict == "refuse"` document
     with a 422 at the door; `run_job` calls it anyway, so a caller that does
     not is still never charged for an Arabic-to-Arabic run.
     """
     verdicts = classify_pages(pdf_path)
+    scanned = not has_real_text_layer(pdf_path, verdicts)
     return {
         "pages": len(verdicts),
         "page_kinds": verdicts,
-        "scanned": not has_real_text_layer(pdf_path, verdicts),
-        "ocr_pages": pages_needing_ocr(verdicts),
+        "scanned": scanned,
+        "ocr_pages": pages_needing_ocr(verdicts) if scanned else _mixed_ocr_targets(pdf_path, verdicts),
         "language": analyze_source_language(pdf_path, verdicts),
     }
 
@@ -808,12 +817,11 @@ def run_job(job_id: str) -> None:
         logger.info("job %s: compacted tiled backgrounds: %s", job_id, tile_report)
     del normalized
     _set_progress(job_id, 0.5, "analyzing")
-    verdicts = classify_pages(input_pdf)
-    pages = len(verdicts)
-    scanned = not has_real_text_layer(input_pdf, verdicts)
-    ocr_targets = pages_needing_ocr(verdicts) if scanned else _mixed_ocr_targets(input_pdf, verdicts)
+    analysis = analyze_input(input_pdf)
+    pages = analysis["pages"]
+    ocr_targets = analysis["ocr_pages"]
     scanned = bool(ocr_targets)
-    language = analyze_source_language(input_pdf, verdicts)
+    language = analysis["language"]
     jobs.update_job(job_id, pages=pages, language=language)
 
     # The document is already in the language we would translate it into.

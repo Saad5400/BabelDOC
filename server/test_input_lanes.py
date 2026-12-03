@@ -191,7 +191,7 @@ def test_analyze_input_answers_every_door_question(tmp_path):
     report = pipeline.analyze_input(path)
     assert report["pages"] == 5
     assert report["scanned"] is False
-    assert report["ocr_pages"] == [3, 4]
+    assert report["ocr_pages"] == []  # Blank pages have no scan to recover.
     assert report["language"]["verdict"] == "ok"
     assert report["page_kinds"][0] == pipeline.PAGE_TEXT
 
@@ -291,3 +291,17 @@ def test_mixed_ocr_selection_accepts_a_full_raster_but_protects_native_content(t
     verdicts = pipeline.classify_pages(path)
     assert pipeline.has_real_text_layer(path, verdicts)
     assert pipeline._mixed_ocr_targets(path, verdicts) == [3]
+    assert pipeline.analyze_input(path)["ocr_pages"] == [3]
+
+
+def test_compacted_decoration_with_just_a_folio_stays_out_of_ocr(tmp_path):
+    path = tmp_path / "compacted.pdf"
+    with pymupdf.open() as doc:
+        doc.new_page().insert_text((30, 50), ENGLISH)
+        raster = pymupdf.Pixmap(pymupdf.csRGB, 4, 4, bytes([235] * 48), False)
+        page = doc.new_page()
+        xref = page.insert_image(page.rect, pixmap=raster, keep_proportion=False)
+        doc.xref_set_key(xref, "CatodemyTexture", "true")
+        page.insert_text((30, 50), "2")
+        doc.save(path)
+    assert pipeline.analyze_input(path)["ocr_pages"] == []

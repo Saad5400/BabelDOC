@@ -469,3 +469,26 @@ def test_styleless_split_identifier_finds_numeric_suffix_by_line_height():
     for p in (prefix, suffix, parts[-1]):
         assert _diagram_code(p, [p.unicode], regions)
     assert not _diagram_code(part("caption", 140, 50, 50), ["caption"], regions)
+
+
+def test_letterspaced_function_returning_a_variable_stays_code():
+    from babeldoc.format.pdf.document_il.midend.styles_and_formulas import (
+        _proportional_code,
+    )
+
+    for statement in ("return x", "r e t u r n x + 1"):
+        assert _proportional_code(["d e f f ( x ) :", statement])
+    assert not _proportional_code(["d e f f ( x ) :", "return the current value"])
+
+
+def test_three_character_assignment_in_a_letterspaced_function():
+    assignment = _mono_paragraph("x=1")
+    for char in assignment.pdf_paragraph_composition[0].pdf_line.pdf_character:
+        char.box.y += 30
+        char.box.y2 += 30
+    function = _mono_paragraph("d e f f ( x ) :", "return x")
+    styles = _full_sf()
+    page = _code_page(function, assignment, font_name="Helvetica")
+    page.pdf_font[0].monospace = False
+    styles.detect_code_paragraphs(page)
+    assert _is_one_formula(assignment)
