@@ -1,5 +1,7 @@
 """Adapt native parser output to the intermediate objects used by the RTL stages."""
 
+from itertools import pairwise
+
 import orjson
 
 from babeldoc.format.pdf.document_il import il_version_1 as il
@@ -69,6 +71,53 @@ def _xobject(obj, fonts):
     )
 
 
+def _has_joined_stencil_images(pdf_page, page, xrefs):
+    """Recognize rows of ink fragments painted with tiny colors and larger masks.
+
+    A single bitmap can move rigidly under RTL mirroring. Moving adjacent
+    fragments independently reverses the words they paint and detaches any
+    interleaved vector glyphs. Keep the source frame for such a page.
+    """
+    if len(page.pdf_form) < 2:
+        return False
+
+    doc = pdf_page.parent
+    stencils = set()
+    for image in pdf_page.get_images(full=True):
+        _, mask, width, height, _, _, _, name, _, owner = image
+        if not 0 < mask < doc.xref_length() or width > 2 or height > 2:
+            continue
+        if doc.xref_get_key(mask, "BitsPerComponent") != ("int", "1"):
+            continue
+        kind, value = doc.xref_get_key(mask, "Width")
+        if kind == "int" and int(value) > width:
+            stencils.add((owner, name))
+
+    if not stencils:
+        return False
+
+    rows = {}
+    for form in page.pdf_form:
+        image = form.pdf_form_subtype.pdf_xobj_form
+        if image is None or (xrefs.get(form.xobj_id, 0), image.do_args) not in stencils:
+            continue
+        box = form.box
+        height = box.y2 - box.y
+        if height > 0 and box.x2 > box.x:
+            row = (form.xobj_id, round(box.y), round(box.y2))
+            rows.setdefault(row, []).append((box.x, box.x2, height))
+    for spans in rows.values():
+        spans.sort()
+        for (left, end, height), (start, right, _) in pairwise(spans):
+            if (
+                right > end
+                and max(end - left, right - start) >= 2 * height
+                and abs(start - end) <= height / 2
+            ):
+                return True
+    return False
+
+
 def _page(session, index, fonts, states, pdf, ocr, visual_roundtrip):
     metadata, curve_paint, form_paint = session.rtl_page(index)
     number, box, objects, font_ids, styles, chars, curves, forms = orjson.loads(
@@ -130,10 +179,16 @@ def _page(session, index, fonts, states, pdf, ocr, visual_roundtrip):
                 source_paint=bytes(paint),
             )
         )
+    if not ocr:
+        page.has_joined_stencil_images = _has_joined_stencil_images(
+            pdf[number], page, xrefs
+        )
     return page
 
 
-def materialize_document(session, pdf, *, monitor=None, ocr=False, visual_roundtrip=False):
+def materialize_document(
+    session, pdf, *, monitor=None, ocr=False, visual_roundtrip=False
+):
     font_json, instructions = session.rtl_resources()
     fonts = [
         il.PdfFont(

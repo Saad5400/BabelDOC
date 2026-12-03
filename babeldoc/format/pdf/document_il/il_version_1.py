@@ -1394,6 +1394,7 @@ class Page:
             "required": True,
         },
     )
+    has_joined_stencil_images: bool = field(default=False, metadata={"type": "Ignore"})
 
 
 @dataclass(slots=True)

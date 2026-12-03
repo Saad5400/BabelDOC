@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 
 import pymupdf
+import pytest
 from babeldoc.format.pdf import high_level
 from babeldoc.format.pdf.translation_config import TranslateResult
 from babeldoc.rust_parser_service import parse_pdf_to_il
@@ -69,3 +70,36 @@ def test_nearly_axis_aligned_form_keeps_its_text_and_table_rules(tmp_path):
     with pymupdf.open(source) as original, pymupdf.open(result.mono_pdf_path) as output:
         assert output[0].search_for("Visible table cell")
         assert output[0].get_pixmap().samples == original[0].get_pixmap().samples
+
+
+@pytest.mark.parametrize(
+    ("gap", "masked", "expected"),
+    [(0, True, [10, 90]), (65, True, [210, 65]), (0, False, [210, 130])],
+    ids=["joined-stencils", "separate-stencils", "ordinary-images"],
+)
+def test_rtl_preserves_fragment_order_and_mirrors_independent_images(tmp_path, gap, masked, expected):
+    from babeldoc.format.pdf.document_il.midend.typesetting import Typesetting
+
+    source = tmp_path / "stencil-text.pdf"
+    with pymupdf.open() as pdf:
+        page = pdf.new_page(width=300, height=120)
+        page.insert_text((10, 90), "Visible source text")
+        for left, ink in [(10, 10), (90 + gap, 160)]:
+            color = pymupdf.Pixmap(pymupdf.csRGB, 2, 2, bytes([ink, 0, 0] * 4), False)
+            xref = page.insert_image(
+                pymupdf.Rect(left, 20, left + 80, 40), pixmap=color, keep_proportion=False
+            )
+            if masked:
+                mask = pdf.get_new_xref()
+                pdf.update_object(
+                    mask, "<< /Type /XObject /Subtype /Image /Width 80 /Height 20 "
+                    "/ColorSpace /DeviceGray /BitsPerComponent 1 >>",
+                )
+                pdf.update_stream(mask, bytes([0b11100111] * 200))
+                pdf.xref_set_key(xref, "SMask", f"{mask} 0 R")
+        pdf.save(source)
+
+    [page] = parse_pdf_to_il(source).page
+    assert [form.box.x for form in page.pdf_form] == [10, 90 + gap]
+    Typesetting.__new__(Typesetting)._mirror_page_layout(page)
+    assert [form.box.x for form in page.pdf_form] == expected

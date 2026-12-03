@@ -1934,6 +1934,8 @@ class Typesetting:
         relocation transform. Elements living inside form XObjects use the
         XObject's own coordinate space and are left untouched.
         """
+        if page.has_joined_stencil_images:
+            return
         ref_box = None
         if page.cropbox is not None and self._box_is_valid(page.cropbox.box):
             ref_box = page.cropbox.box
