@@ -13,12 +13,13 @@ def _contrast(a, b):
     return (max(a, b) + 0.05) / (min(a, b) + 0.05)
 
 
-def _background_luminance(pixels, rect):
+def _background_luminance(pixels, clear, rect):
     x, y, x2, y2 = rect.irect
     sample = pixels[max(0, y) : max(0, y2), max(0, x) : max(0, x2)]
-    if not sample.size:
+    available = clear[max(0, y) : max(0, y2), max(0, x) : max(0, x2)]
+    if not sample.size or np.count_nonzero(available) < available.size / 2:
         return None
-    return _luminance(np.median(sample, axis=(0, 1)) / 255)
+    return _luminance(np.median(sample[available], axis=0) / 255)
 
 
 def needs_source_frame(page, pdf_page):
@@ -27,23 +28,27 @@ def needs_source_frame(page, pdf_page):
     if width <= 0 or height <= 0 or page.ocr_sandwich:
         return False
     # Match an actual page-sized bitmap rather than an embedded vector form.
-    if not any(
-        f.box
-        and f.xobj_id in (-1, None)
-        and f.pdf_form_subtype
-        and (
-            f.pdf_form_subtype.pdf_inline_form
-            or (
-                f.pdf_form_subtype.pdf_xobj_form
-                and f.pdf_form_subtype.pdf_xobj_form.xref_id is None
-            )
-        )
-        and f.box.x <= bounds.x + 0.03 * width
-        and f.box.x2 >= bounds.x2 - 0.03 * width
-        and f.box.y <= bounds.y + 0.03 * height
-        and f.box.y2 >= bounds.y2 - 0.03 * height
+    backgrounds = {
+        id(f)
         for f in page.pdf_form
-    ):
+        if (
+            f.box
+            and f.xobj_id in (-1, None)
+            and f.pdf_form_subtype
+            and (
+                f.pdf_form_subtype.pdf_inline_form
+                or (
+                    f.pdf_form_subtype.pdf_xobj_form
+                    and f.pdf_form_subtype.pdf_xobj_form.xref_id is None
+                )
+            )
+            and f.box.x <= bounds.x + 0.03 * width
+            and f.box.x2 >= bounds.x2 - 0.03 * width
+            and f.box.y <= bounds.y + 0.03 * height
+            and f.box.y2 >= bounds.y2 - 0.03 * height
+        )
+    }
+    if not backgrounds:
         return False
     try:
         trace = pdf_page.get_texttrace()
@@ -68,6 +73,26 @@ def needs_source_frame(page, pdf_page):
     except (RuntimeError, ValueError):
         return False
     pixels = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, 3)
+    # Pictures and cards move with the RTL layout. Their current positions
+    # cannot predict contrast against the stationary background after mirroring.
+    clear = np.ones((pix.height, pix.width), dtype=bool)
+    transform = pdf_page.transformation_matrix * pdf_page.rotation_matrix * matrix
+    for elements in (page.pdf_form, page.pdf_curve):
+        for obj in elements:
+            box = obj.box
+            if box is None or id(obj) in backgrounds:
+                continue
+            if (
+                box.x <= bounds.x
+                and box.x2 >= bounds.x2
+                and box.y <= bounds.y
+                and box.y2 >= bounds.y2
+            ):
+                continue
+            area = (pymupdf.Rect(box.x, box.y, box.x2, box.y2) * transform).irect
+            clear[
+                max(0, area.y0) : max(0, area.y1), max(0, area.x0) : max(0, area.x1)
+            ] = False
     for span in spans:
         rect = pymupdf.Rect(span["bbox"]) * pdf_page.rotation_matrix * matrix
         # Source coordinates above and the raster below use the rotated page.
@@ -84,8 +109,8 @@ def needs_source_frame(page, pdf_page):
             continue
         ink = _luminance(color)
         here, there = (
-            _background_luminance(pixels, rect),
-            _background_luminance(pixels, mirror),
+            _background_luminance(pixels, clear, rect),
+            _background_luminance(pixels, clear, mirror),
         )
         if here is not None and there is not None:
             original, reflected = _contrast(ink, here), _contrast(ink, there)

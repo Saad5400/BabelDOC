@@ -156,3 +156,19 @@ def test_full_page_background_keeps_text_on_a_readable_panel(tmp_path, split, ex
     [parsed] = parse_pdf_to_il(path).page
     with pymupdf.open(path) as pdf:
         assert needs_source_frame(parsed, pdf[0]) is expected
+
+
+def test_independent_foreground_picture_is_not_a_background_panel(tmp_path):
+    from babeldoc.format.pdf.rtl_background import needs_source_frame
+
+    path = tmp_path / "foreground.pdf"
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=300, height=180)
+        for rect, rgb in [(page.rect, (255,255,255)), (pymupdf.Rect(0,50,145,110),(0,0,0))]:
+            image=pymupdf.Pixmap(pymupdf.csRGB,8,8,bytes(rgb)*64,False)
+            page.insert_image(rect,pixmap=image,keep_proportion=False)
+        page.insert_text((170,85),"Black heading",fontsize=18,color=(0,0,0))
+        doc.save(path)
+    [parsed]=parse_pdf_to_il(path).page
+    with pymupdf.open(path) as doc:
+        assert not needs_source_frame(parsed,doc[0])
