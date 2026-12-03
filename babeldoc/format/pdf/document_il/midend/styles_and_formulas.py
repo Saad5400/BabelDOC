@@ -167,7 +167,8 @@ def _proportional_code(lines: list[str]) -> bool:
 def _statement_fragment(text):
     token = "".join(text.lstrip("• ").split())
     return (
-        token in {"{", "}", "else", "}else{", "else{"}
+        token in {"{", "}", "else", "}else{", "else{", "){if("}
+        or bool(re.fullmatch(r"\d+;", token))
         or bool(
             re.fullmatch(
                 r"(?:if|for|while|switch)\([A-Za-z0-9_$'\".!=<>+&|%:;*()-]+[){]?", token
@@ -215,6 +216,7 @@ def _diagram_code(paragraph, lines, regions):
         if paragraph.pdf_style and paragraph.pdf_style.font_size
         else 1
     )
+    margin = max(margin, 0.8 * (box.y2 - box.y))
     if (
         box.x2 < region.x - margin
         or box.x > region.x2 + margin
@@ -654,6 +656,13 @@ class StylesAndFormulas:
         page_code_font_ids, xobj_code_font_ids = self._build_code_font_ids(page)
 
         diagram_regions = _syntax_diagram_regions(page)
+        # A standalone scalar assignment can be split from the example's
+        # declaration into its own paragraph. Limit inference to a shared form
+        # with a letter-spaced function declaration.
+        letterspaced_functions = {
+            p.xobj_id for p in page.pdf_paragraph
+            if p.unicode and re.search(r"\bd\s+e\s+f\s+\w[\w\s]*\(", p.unicode)
+        }
         if diagram_regions:
             page.preserve_code_layout = True
 
@@ -704,7 +713,12 @@ class StylesAndFormulas:
                 ratio >= CODE_PARAGRAPH_PURE_MONO_RATIO or has_code_syntax
             )
             if not in_diagram and not (mono_candidate and is_code_block_text(" ".join(line_texts))):
-                if not _proportional_code(line_texts):
+                scalar_in_function = (
+                    paragraph.xobj_id in letterspaced_functions
+                    and len(line_texts) == 1
+                    and re.fullmatch(r"\s*[A-Za-z_]\w*\s*=\s*[-+]?\d+(?:\.\d+)?\s*", line_texts[0])
+                )
+                if not scalar_in_function and not _proportional_code(line_texts):
                     continue
 
             code_paragraphs.append((paragraph, all_chars))

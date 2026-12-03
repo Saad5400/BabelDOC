@@ -447,3 +447,25 @@ def test_syntax_diagram_protects_an_adjacent_identifier_but_not_a_caption():
     assert regions and _diagram_code(parts[2],["Perc = 8;"],regions)
     assert _diagram_code(part("dis",40,50,17),["dis"],regions)
     assert not _diagram_code(part("English explanation",130,50,80),["English explanation"],regions)
+
+
+def test_styleless_split_identifier_finds_numeric_suffix_by_line_height():
+    from types import SimpleNamespace
+
+    from babeldoc.format.pdf.document_il import il_version_1 as il
+    from babeldoc.format.pdf.document_il.midend.styles_and_formulas import _diagram_code
+    from babeldoc.format.pdf.document_il.midend.styles_and_formulas import (
+        _syntax_diagram_regions,
+    )
+
+    def part(text, x, y, width):
+        return il.PdfParagraph(unicode=text, box=il.Box(x, y, x + width, y + 12), xobj_id=-1)
+
+    prefix = part("statement", 25, 50, 48)
+    suffix = part("1;", 80, 48, 12)
+    parts = [part("if (flag)", 12, 80, 43), part("{", 20, 65, 3), prefix, suffix,
+             part("}", 20, 35, 3), part("){ if(", 40, 70, 30)]
+    regions = _syntax_diagram_regions(SimpleNamespace(pdf_paragraph=parts))
+    for p in (prefix, suffix, parts[-1]):
+        assert _diagram_code(p, [p.unicode], regions)
+    assert not _diagram_code(part("caption", 140, 50, 50), ["caption"], regions)
