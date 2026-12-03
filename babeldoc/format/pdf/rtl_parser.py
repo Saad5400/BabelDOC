@@ -3,6 +3,7 @@
 import orjson
 
 from babeldoc.format.pdf.document_il import il_version_1 as il
+from babeldoc.format.pdf.document_il.utils.matrix_helper import matrix_to_bytes
 from babeldoc.format.pdf.document_il.utils.style_helper import BLACK
 from babeldoc.format.pdf.document_il.utils.zstd_helper import zstd_compress
 
@@ -57,7 +58,8 @@ def _character(char, styles, ocr):
 
 def _xobject(obj, fonts):
     matrix = obj["inverse_ctm"]
-    op = " ".join(str(matrix[key]) for key in "abcdef") + " cm " if matrix else " "
+    # PDF content streams require decimal notation, including for a tiny shear.
+    op = matrix_to_bytes(tuple(matrix[key] for key in "abcdef")) if matrix else b" "
     return il.PdfXobject(
         box=il.Box(**obj["bounding_box"]) if obj["bounding_box"] else None,
         xobj_id=obj["xobj_id"],

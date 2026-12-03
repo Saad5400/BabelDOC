@@ -41,3 +41,31 @@ def test_output_finalization_preserves_arabic_search_and_appearance(tmp_path):
     with pymupdf.open(pdf_path) as pdf:
         assert pdf[0].search_for(HEADING)
         assert pdf[0].get_pixmap().samples == pixels
+
+
+def test_nearly_axis_aligned_form_keeps_its_text_and_table_rules(tmp_path):
+    """A tiny shear in a placed table must serialize as a legal PDF number."""
+    from babeldoc.format.pdf.translation_config import TranslationConfig
+    from babeldoc.format.pdf.translation_config import WatermarkOutputMode
+
+    source = tmp_path / "placed-table.pdf"
+    with pymupdf.open() as table, pymupdf.open() as slides:
+        cell = table.new_page(width=180, height=60)
+        cell.draw_rect((2, 2, 178, 58), color=(0, 0, 0))
+        cell.insert_text((10, 35), "Visible table cell")
+        page = slides.new_page(width=300, height=150)
+        page.show_pdf_page(pymupdf.Rect(50, 40, 230, 100), table, 0)
+        wrapper = next(xref for xref, _, parent, _ in page.get_xobjects() if parent == 0)
+        slides.xref_set_key(wrapper, "Matrix", "[1 0 0.00000001 1 50 50]")
+        slides.save(source)
+
+    config = TranslationConfig(
+        input_file=str(source), lang_in="en", lang_out="ar", translator=None,
+        doc_layout_model=object(), output_dir=str(tmp_path), no_dual=True,
+        only_parse_generate_pdf=True, skip_scanned_detection=True,
+        watermark_output_mode=WatermarkOutputMode.NoWatermark,
+    )
+    result = high_level.translate(config)
+    with pymupdf.open(source) as original, pymupdf.open(result.mono_pdf_path) as output:
+        assert output[0].search_for("Visible table cell")
+        assert output[0].get_pixmap().samples == original[0].get_pixmap().samples
