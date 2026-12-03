@@ -2,6 +2,7 @@ import logging
 import math
 import re
 import unicodedata
+from bisect import bisect_left
 from typing import Literal
 
 import regex
@@ -1078,3 +1079,18 @@ def is_ocr_sandwich_page(page) -> bool:
         # False is the answer that never destroys anything.
         return False
     return invisible / total >= OCR_SANDWICH_INVISIBLE_SHARE
+
+
+def clipped_raster_box(page, box):
+    """Return the visible page-space frame shared by a cropped image and its labels."""
+    clips = getattr(page, "raster_clip_boxes", ())
+    if clips:
+        placement = (box.x, box.y, box.x2, box.y2)
+        start = bisect_left(clips, ((box.x - 0.5,),))
+        for i in range(start, len(clips)):
+            raw, visible = clips[i]
+            if raw[0] > box.x + 0.5:
+                break
+            if all(abs(a - b) <= 0.5 for a, b in zip(placement, raw, strict=True)):
+                return Box(*visible)
+    return box

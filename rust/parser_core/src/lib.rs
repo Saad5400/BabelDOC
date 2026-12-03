@@ -252,7 +252,7 @@ pub fn bounds(points: impl Iterator<Item = [f64; 2]>) -> [f64; 4] {
     }
     if b[0] == f64::INFINITY { [0.; 4] } else { b }
 }
-fn path_bounds(ctm: Matrix, path: &[ir::PathOp]) -> Option<[f64; 4]> {
+pub fn path_bounds(ctm: Matrix, path: &[ir::PathOp]) -> Option<[f64; 4]> {
     let mut b = [
         f64::INFINITY,
         f64::INFINITY,

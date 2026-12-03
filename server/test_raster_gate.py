@@ -366,3 +366,14 @@ def test_side_by_side_fragments_are_one_row_not_two():
              _item("print(5*num)", 89.9, 379.2, 203.9, 395.0)]
 
     assert len(raster_gate.rows(items)) == 2
+
+
+def test_column_fragmented_declarations_and_calls_still_identify_a_code_screenshot():
+    lines = ["public class Demo", "public static", "void main(String[] args)"]
+    lines += (
+        ["System."] * 7 + ["out."] * 7 + ["println(Math."] * 7 + ["3.141592", "2.71828"]
+    )
+    assert raster_gate.region_is_code(lines)
+    assert not raster_gate.region_is_code(
+        ["open()", "customer", "customer", "customer", "name", "address"]
+    )

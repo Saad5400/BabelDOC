@@ -1,3 +1,4 @@
+import ast
 import base64
 import math
 import re
@@ -103,6 +104,23 @@ def looks_like_prose(text: str) -> bool:
 
 # Ignore tiny paragraphs (page numbers etc.) to avoid noise.
 CODE_PARAGRAPH_MIN_CHARS = 4
+
+
+def _collection_assignment(line: str) -> bool:
+    """Recognize literal collection assignments even when the slide uses a prose font."""
+    if "=" not in line or not any(ch in line for ch in "[{("):
+        return False
+    try:
+        statements = ast.parse(line.strip()).body
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+    return (
+        len(statements) == 1
+        and isinstance(statements[0], ast.Assign)
+        and isinstance(
+            statements[0].value, (ast.Subscript, ast.List, ast.Dict, ast.Set, ast.Tuple)
+        )
+    )
 
 
 def is_code_block_text(text: str) -> bool:
@@ -523,8 +541,6 @@ class StylesAndFormulas:
             return
 
         page_code_font_ids, xobj_code_font_ids = self._build_code_font_ids(page)
-        if not page_code_font_ids and not any(xobj_code_font_ids.values()):
-            return
 
         # Pass 1: find code paragraph candidates.
         code_paragraphs = []  # list of (paragraph, chars)
@@ -539,8 +555,6 @@ class StylesAndFormulas:
                 code_font_ids = xobj_code_font_ids[paragraph.xobj_id]
             else:
                 code_font_ids = page_code_font_ids
-            if not code_font_ids:
-                continue
 
             all_chars = []
             line_texts = []
@@ -570,17 +584,12 @@ class StylesAndFormulas:
             if total < CODE_PARAGRAPH_MIN_CHARS:
                 continue
             ratio = mono / total
-            if ratio <= CODE_PARAGRAPH_MONO_RATIO:
-                continue
-            if ratio < CODE_PARAGRAPH_PURE_MONO_RATIO and not has_code_syntax:
-                continue
-            # The face is not the evidence; the text is. A monospace
-            # heading is a heading and a monospace paragraph of English
-            # sentences is prose, however many lines it runs to -- and a
-            # paragraph turned into a formula here is never sent to the
-            # translator at all, so this is the last gate before silence.
-            if not is_code_block_text(" ".join(line_texts)):
-                continue
+            mono_candidate = ratio > CODE_PARAGRAPH_MONO_RATIO and (
+                ratio >= CODE_PARAGRAPH_PURE_MONO_RATIO or has_code_syntax
+            )
+            if not (mono_candidate and is_code_block_text(" ".join(line_texts))):
+                if not line_texts or not all(_collection_assignment(line) for line in line_texts):
+                    continue
 
             code_paragraphs.append((paragraph, all_chars))
 

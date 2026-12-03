@@ -389,8 +389,21 @@ def region_is_code(texts: list[str | None]) -> bool:
 
     hits = sum(1 for text in lines if GATE_CODE_LINE.search(text))
 
-    return (hits >= GATE_CODE_MIN_LINES
-            and hits / len(lines) >= GATE_CODE_LINE_FRACTION)
+    if hits >= GATE_CODE_MIN_LINES and hits / len(lines) >= GATE_CODE_LINE_FRACTION:
+        return True
+
+    # OCR can read aligned code in columns: seven "System." fragments, then
+    # seven "out." fragments, then the calls. Repeated tokens should not drown
+    # out both a declaration and a call in the same screenshot.
+    unique = set(lines)
+    declarations = {t for t in unique if re.search(
+        r"^\s*(?:(?:(?:public|private|protected)\s+)?class\s+[A-Za-z_]\w*\s*[:{]?\s*$"
+        r"|(?:public|private|protected)\s+static\b|def\s+\w+\s*\()", t
+    )}
+    if not declarations or not any(re.search(r"\b[A-Za-z_]\w*\s*\(", t) for t in unique - declarations):
+        return False
+    distinct_hits = sum(bool(GATE_CODE_LINE.search(t)) for t in unique)
+    return distinct_hits >= GATE_CODE_MIN_LINES and distinct_hits / len(unique) >= GATE_CODE_LINE_FRACTION
 
 
 def _is_page_corner(region, page) -> bool:

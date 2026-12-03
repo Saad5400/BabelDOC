@@ -405,3 +405,14 @@ def test_a_monospace_heading_is_never_converted():
     paragraph = _mono_paragraph("Exercise: Classify the Scenario")
     _full_sf().detect_code_paragraphs(_code_page(paragraph))
     assert not _is_one_formula(paragraph)
+
+
+def test_proportional_font_collection_assignments_are_code_and_explanations_are_prose():
+    from babeldoc.format.pdf.document_il.midend.styles_and_formulas import (
+        _collection_assignment,
+    )
+
+    assert _collection_assignment("w = x[3:]")
+    assert _collection_assignment("z = [10, 40, 50]")
+    assert not _collection_assignment("The list w = x[3:] holds the remaining values.")
+    assert not _collection_assignment("w = x[3:] is the answer")

@@ -1395,6 +1395,7 @@ class Page:
             "required": True,
         },
     )
+    raster_clip_boxes: list[tuple[tuple[float, ...], tuple[float, ...]]] = field(default_factory=list, metadata={"type":"Ignore"})
     stencil_image_orders: tuple[int, ...] = field(default=(), metadata={"type": "Ignore"})
     stencil_text_runs: list[tuple[int, tuple[int, ...], str]] = field(default_factory=list, metadata={"type": "Ignore"})
     preserve_background_layout: bool = field(default=False, metadata={"type":"Ignore"})

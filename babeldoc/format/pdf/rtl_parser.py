@@ -100,16 +100,29 @@ def _classify_stencils(pdf_page, page, xrefs, chars, config):
     placed = []
     for form in page.pdf_form:
         image = form.pdf_form_subtype.pdf_xobj_form
-        if image is not None and (key := (xrefs.get(form.xobj_id, 0), image.do_args)) in stencils:
+        if (
+            image is not None
+            and (key := (xrefs.get(form.xobj_id, 0), image.do_args)) in stencils
+        ):
             placed.append((form, stencils[key]))
     from babeldoc.format.pdf import rtl_stencils
 
     page.has_joined_stencil_images = rtl_stencils.joined_fragments(f for f, _ in placed)
-    if config is not None and not config.skip_translation and not config.only_parse_generate_pdf:
-        rtl_stencils.match_text(page, chars, placed, doc, config.image_text_regions_for_page(page.page_number))
+    if (
+        config is not None
+        and not config.skip_translation
+        and not config.only_parse_generate_pdf
+    ):
+        rtl_stencils.match_text(
+            page,
+            chars,
+            placed,
+            doc,
+            config.image_text_regions_for_page(page.page_number),
+        )
 
 
-def _page(session, index, fonts, states, pdf, ocr, visual_roundtrip, config):
+def _page(session, index, fonts, states, pdf, ocr, visual_roundtrip, config, clips):
     metadata, curve_paint, form_paint = session.rtl_page(index)
     number, box, objects, font_ids, styles, chars, curves, forms = orjson.loads(
         metadata
@@ -135,9 +148,14 @@ def _page(session, index, fonts, states, pdf, ocr, visual_roundtrip, config):
     # A mixed document can enter the OCR lane even though this page retained
     # its digital text. Preserve its alpha and drawing order in that case.
     regions = config.image_text_regions_for_page(number) if config is not None else None
-    page.ocr_sandwich = not regions and bool(chars) and sum(
-        c["payload"]["SourceGlyph"]["render_mode"] == "Invisible" for c in chars
-    ) >= OCR_SANDWICH_INVISIBLE_SHARE * len(chars)
+    page.ocr_sandwich = (
+        not regions
+        and bool(chars)
+        and sum(
+            c["payload"]["SourceGlyph"]["render_mode"] == "Invisible" for c in chars
+        )
+        >= OCR_SANDWICH_INVISIBLE_SHARE * len(chars)
+    )
     page_ocr = ocr and page.ocr_sandwich
     page.pdf_character = [_character(c, styles, page_ocr) for c in chars]
     for (bounds, scope, order, matrix, gs), paint in zip(
@@ -177,6 +195,30 @@ def _page(session, index, fonts, states, pdf, ocr, visual_roundtrip, config):
                 source_paint=bytes(paint),
             )
         )
+    # Several draws can share a placement but expose different parts of it.
+    # Keep those parts together and give their OCR labels the same displacement.
+    if clips:
+        by_index = dict(clips)
+        cropped = {}
+        for i, form in enumerate(page.pdf_form):
+            target = form.pdf_form_subtype.pdf_xobj_form
+            if target is not None and target.xref_id is not None:
+                continue
+            b = form.box
+            raw = (b.x, b.y, b.x2, b.y2)
+            visible = by_index.get(i, raw)
+            if raw in cropped:
+                x, y, x2, y2 = cropped[raw]
+                visible = (
+                    min(x, visible[0]),
+                    min(y, visible[1]),
+                    max(x2, visible[2]),
+                    max(y2, visible[3]),
+                )
+            cropped[raw] = tuple(visible)
+        page.raster_clip_boxes = sorted(
+            (raw, visible) for raw, visible in cropped.items() if raw != visible
+        )
     if not page_ocr:
         _classify_stencils(pdf[number], page, xrefs, chars, config)
     return page
@@ -200,8 +242,21 @@ def materialize_document(
     ]
     states = [il.GraphicState(passthrough_per_char_instruction=s) for s in instructions]
     pages = []
+    clips = session.rtl_raster_clip_boxes()
     for index in range(session.page_count):
         if monitor is not None:
             monitor.raise_if_cancelled()
-        pages.append(_page(session, index, fonts, states, pdf, ocr, visual_roundtrip, config))
+        pages.append(
+            _page(
+                session,
+                index,
+                fonts,
+                states,
+                pdf,
+                ocr,
+                visual_roundtrip,
+                config,
+                clips[index],
+            )
+        )
     return il.Document(page=pages, total_pages=pdf.page_count)

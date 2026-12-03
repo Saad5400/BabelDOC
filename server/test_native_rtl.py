@@ -172,3 +172,31 @@ def test_independent_foreground_picture_is_not_a_background_panel(tmp_path):
     [parsed]=parse_pdf_to_il(path).page
     with pymupdf.open(path) as doc:
         assert not needs_source_frame(parsed,doc[0])
+
+
+def test_cropped_raster_and_its_labels_mirror_about_the_visible_window(tmp_path):
+    from babeldoc.format.pdf.document_il import il_version_1 as il
+    from babeldoc.format.pdf.document_il.midend.typesetting import Typesetting
+
+    src = tmp_path / "cropped-screenshot.pdf"
+    with pymupdf.open() as pdf:
+        p = pdf.new_page(width=300, height=150)
+        image = pymupdf.Pixmap(pymupdf.csRGB, 8, 8, bytes([0, 100, 120] * 64), False)
+        p.insert_image(
+            pymupdf.Rect(-50, 0, 460, 150), pixmap=image, keep_proportion=False
+        )
+        stream = p.get_contents()[0]
+        pdf.update_stream(
+            stream, b"q 20 25 110 80 re W n " + pdf.xref_stream(stream) + b" Q"
+        )
+        pdf.save(src)
+    [page] = parse_pdf_to_il(src).page
+    [form] = page.pdf_form
+    box = form.box
+    assert (box.x, box.x2) == (-50, 460)
+    region = [box.x, box.y, box.x2, box.y2]
+    label = il.PdfParagraph(box=il.Box(40, 40, 60, 55), raster_region=region.copy())
+    page.pdf_paragraph = [label]
+    Typesetting.__new__(Typesetting)._mirror_page_layout(page)
+    assert form.box.x == 100
+    assert label.box.x == 190 and label.raster_region[0] == 100

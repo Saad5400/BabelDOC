@@ -3,6 +3,8 @@
 import numpy as np
 import pymupdf
 
+from babeldoc.format.pdf.document_il.utils.layout_helper import clipped_raster_box
+
 
 def _luminance(rgb):
     linear = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
@@ -42,10 +44,10 @@ def needs_source_frame(page, pdf_page):
                     and f.pdf_form_subtype.pdf_xobj_form.xref_id is None
                 )
             )
-            and f.box.x <= bounds.x + 0.03 * width
-            and f.box.x2 >= bounds.x2 - 0.03 * width
-            and f.box.y <= bounds.y + 0.03 * height
-            and f.box.y2 >= bounds.y2 - 0.03 * height
+            and (visible := clipped_raster_box(page, f.box)).x <= bounds.x + 0.03 * width
+            and visible.x2 >= bounds.x2 - 0.03 * width
+            and visible.y <= bounds.y + 0.03 * height
+            and visible.y2 >= bounds.y2 - 0.03 * height
         )
     }
     if not backgrounds:
@@ -89,6 +91,8 @@ def needs_source_frame(page, pdf_page):
                 and box.y2 >= bounds.y2
             ):
                 continue
+            if elements is page.pdf_form:
+                box = clipped_raster_box(page, box)
             area = (pymupdf.Rect(box.x, box.y, box.x2, box.y2) * transform).irect
             clear[
                 max(0, area.y0) : max(0, area.y1), max(0, area.x0) : max(0, area.x1)

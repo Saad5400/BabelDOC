@@ -24,6 +24,7 @@ from babeldoc.format.pdf.document_il.utils.fontmap import FontMapper
 from babeldoc.format.pdf.document_il.utils.formular_helper import update_formula_data
 from babeldoc.format.pdf.document_il.utils.layout_helper import BULLET_POINT_PATTERN
 from babeldoc.format.pdf.document_il.utils.layout_helper import box_to_tuple
+from babeldoc.format.pdf.document_il.utils.layout_helper import clipped_raster_box
 from babeldoc.format.pdf.translation_config import TranslationConfig
 
 logger = logging.getLogger(__name__)
@@ -2157,6 +2158,9 @@ class Typesetting:
         and speaking for the raster with it would drag the picture away
         from the text that stayed put.
         """
+        visible = clipped_raster_box(page, box)
+        if visible is not box:
+            return pivot - visible.x - visible.x2
         own = pivot - box.x - box.x2
         best_coverage = self.GRAPHIC_REGION_MIN_COVERAGE
         best = None

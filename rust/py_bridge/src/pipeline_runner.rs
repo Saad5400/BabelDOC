@@ -238,6 +238,80 @@ impl PipelineSession {
         Ok((fonts, states))
     }
 
+    /// Bounds of the painted parts of cropped raster placements, in page space.
+    /// The writer still emits the full clipping path. These conservative boxes
+    /// let RTL layout move that path, its image and its OCR labels as one unit.
+    fn rtl_raster_clip_boxes(&self) -> PyResult<Vec<Vec<(usize, [f64; 4])>>> {
+        let PipelineSessionState::Parser(doc) = self.state_ref()? else {
+            return Err(PyValueError::new_err(
+                "RTL stages require a parsed document",
+            ));
+        };
+        fn intersect(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
+            [
+                a[0].max(b[0]),
+                a[1].max(b[1]),
+                a[2].min(b[2]),
+                a[3].min(b[3]),
+            ]
+        }
+        let mut clips: Vec<Option<[f64; 4]>> = Vec::with_capacity(doc.clips().len());
+        for node in doc.clips().iter() {
+            let m = node.ctm;
+            let bounds =
+                babeldoc_parser_core::path_bounds([m.a, m.b, m.c, m.d, m.e, m.f], &node.path);
+            let parent = node
+                .parent
+                .and_then(|id| clips.get(id.0))
+                .copied()
+                .flatten();
+            clips.push(match (parent, bounds) {
+                (Some(a), Some(b)) => Some(intersect(a, b)),
+                (a, b) => a.or(b),
+            });
+        }
+        Ok(doc
+            .pages()
+            .iter()
+            .map(|page| {
+                let mut cropped = Vec::new();
+                let frame = page.cropbox();
+                for (i, form) in page.forms().iter().enumerate() {
+                    if matches!(
+                        form.payload(),
+                        babeldoc_ir::FormPayload::XobjRef {
+                            target_xobj_id: Some(_),
+                            ..
+                        }
+                    ) {
+                        continue;
+                    }
+                    let b = form.bounding_box();
+                    let raw = [b.x, b.y, b.x2, b.y2];
+                    let mut visible = raw;
+                    if let Some(clip) = form
+                        .clip()
+                        .and_then(|id| clips.get(id.0))
+                        .copied()
+                        .flatten()
+                    {
+                        visible = intersect(visible, clip);
+                    }
+                    if frame.x2 > frame.x && frame.y2 > frame.y {
+                        visible = intersect(visible, [frame.x, frame.y, frame.x2, frame.y2]);
+                    }
+                    if visible[2] > visible[0]
+                        && visible[3] > visible[1]
+                        && raw.iter().zip(visible).any(|(a, b)| (a - b).abs() > 1.0)
+                    {
+                        cropped.push((i, visible));
+                    }
+                }
+                cropped
+            })
+            .collect())
+    }
+
     /// Export one page at a time so inline images never cross JSON as integer arrays.
     fn rtl_page(&self, index: usize) -> PyResult<(String, Vec<Vec<u8>>, Vec<Vec<u8>>)> {
         let PipelineSessionState::Parser(doc) = self.state_ref()? else {
