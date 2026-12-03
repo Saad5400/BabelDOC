@@ -28,6 +28,7 @@ from babeldoc.format.pdf.document_il.utils.zstd_helper import zstd_decompress
 from babeldoc.format.pdf.translation_config import TranslateResult
 from babeldoc.format.pdf.translation_config import TranslationConfig
 from babeldoc.format.pdf.translation_config import WatermarkOutputMode
+from babeldoc.format.pdf.viewer_preferences import set_reading_direction
 
 logger = logging.getLogger(__name__)
 
@@ -1935,11 +1936,7 @@ class PDFCreater:
                 )
 
                 if is_rtl_lang(translation_config.lang_out or ""):
-                    pdf.xref_set_key(
-                        pdf.pdf_catalog(),
-                        "ViewerPreferences/Direction",
-                        "/R2L",
-                    )
+                    set_reading_direction(pdf, "/R2L")
             except Exception:
                 logger.exception("failed to set RTL viewer preference")
 

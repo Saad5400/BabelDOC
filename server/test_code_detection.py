@@ -416,3 +416,34 @@ def test_proportional_font_collection_assignments_are_code_and_explanations_are_
     assert _collection_assignment("z = [10, 40, 50]")
     assert not _collection_assignment("The list w = x[3:] holds the remaining values.")
     assert not _collection_assignment("w = x[3:] is the answer")
+
+
+def test_letterspaced_function_is_recognized_without_rewriting_prose():
+    from babeldoc.format.pdf.document_il.midend.styles_and_formulas import (
+        _proportional_code,
+    )
+
+    assert _proportional_code(["d e f f u n c ( ) :", "x = 88", 'p r i n t ("Inside", x)'])
+    assert _proportional_code(["f u n c ( )", 'p r i n t ("Outside", x)'])
+    assert not _proportional_code(["S p a c e d heading", "Print the results on screen."])
+    assert not _proportional_code(["w = [1,2]", "Add a value to the list."])
+
+
+def test_syntax_diagram_protects_an_adjacent_identifier_but_not_a_caption():
+    from types import SimpleNamespace
+
+    from babeldoc.format.pdf.document_il import il_version_1 as il
+    from babeldoc.format.pdf.document_il.midend.styles_and_formulas import _diagram_code
+    from babeldoc.format.pdf.document_il.midend.styles_and_formulas import (
+        _syntax_diagram_regions,
+    )
+
+    def part(text,x,y,width):
+        return il.PdfParagraph(unicode=text,box=il.Box(x,y,x+width,y+12),xobj_id=-1,pdf_style=il.PdfStyle(font_size=12))
+
+    parts=[part("if (type == 'B')",20,80,75),part("{",27,65,3),part("Perc = 8;",60,50,40),
+           part("}",27,35,3),part("else",20,20,18)]
+    regions=_syntax_diagram_regions(SimpleNamespace(pdf_paragraph=parts))
+    assert regions and _diagram_code(parts[2],["Perc = 8;"],regions)
+    assert _diagram_code(part("dis",40,50,17),["dis"],regions)
+    assert not _diagram_code(part("English explanation",130,50,80),["English explanation"],regions)

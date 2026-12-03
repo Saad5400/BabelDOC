@@ -225,6 +225,8 @@ pub fn collect_effective_ops<'a>(
 ) -> Result<Vec<&'a GraphicOp>, GraphicOpError> {
     let mut rev_ops = Vec::new();
     let mut seen_keys = HashSet::new();
+    let mut later_fill = false;
+    let mut later_stroke = false;
     let mut current = tail;
     let mut steps = 0usize;
     let limit = pool.len();
@@ -235,11 +237,27 @@ pub fn collect_effective_ops<'a>(
         if steps >= limit {
             return Err(GraphicOpError::CycleDetected(id));
         }
+        // A named pattern belongs to its original color space. Once a later
+        // operation sets the color or changes that space, replaying the old
+        // name in (for example) DeviceRGB is invalid and can hide later text.
+        let stale_pattern = match &node.op {
+            GraphicOp::FillScn(args) => later_fill && args.iter().any(|a| matches!(a, ColorArg::Name(_))),
+            GraphicOp::StrokeScn(args) => later_stroke && args.iter().any(|a| matches!(a, ColorArg::Name(_))),
+            _ => false,
+        };
+        match &node.op {
+            GraphicOp::FillColorSpace(_) | GraphicOp::FillGray(_) | GraphicOp::FillRgb { .. }
+            | GraphicOp::FillCmyk { .. } | GraphicOp::FillSc(_) | GraphicOp::FillScn(_) => later_fill = true,
+            GraphicOp::StrokeColorSpace(_) | GraphicOp::StrokeGray(_) | GraphicOp::StrokeRgb { .. }
+            | GraphicOp::StrokeCmyk { .. } | GraphicOp::StrokeSc(_) | GraphicOp::StrokeScn(_) => later_stroke = true,
+            GraphicOp::Passthrough(_) => { later_fill = false; later_stroke = false; }
+            _ => {}
+        }
         let keep = match graphic_op_replace_key(&node.op) {
             Some(key) => seen_keys.insert(key),
             None => true,
         };
-        if keep {
+        if keep && !stale_pattern {
             rev_ops.push(&node.op);
         }
         current = node.parent;

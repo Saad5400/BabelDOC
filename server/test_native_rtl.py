@@ -200,3 +200,25 @@ def test_cropped_raster_and_its_labels_mirror_about_the_visible_window(tmp_path)
     Typesetting.__new__(Typesetting)._mirror_page_layout(page)
     assert form.box.x == 100
     assert label.box.x == 190 and label.raster_region[0] == 100
+
+
+def test_solid_text_after_a_pattern_does_not_inherit_its_obsolete_pattern_name(tmp_path):
+    source = tmp_path / "pattern-to-solid.pdf"
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=200,height=80)
+        page.insert_text((10,20),"seed",fontname="helv")
+        pattern=doc.get_new_xref()
+        doc.update_object(pattern,"<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 "
+                          "/BBox [0 0 4 4] /XStep 4 /YStep 4 /Resources << >> >>")
+        doc.update_stream(pattern,b"0 0 1 rg 0 0 2 2 re f")
+        res=int(doc.xref_get_key(page.xref,"Resources")[1].split()[0])
+        doc.xref_set_key(res,"Pattern",f"<< /Tile {pattern} 0 R >>")
+        doc.update_stream(page.get_contents()[0],
+            b"/Pattern cs /Tile scn 0 0 10 10 re f /Pattern CS /Tile SCN "
+            b"/DeviceRGB cs 1 0 0 sc BT /helv 12 Tf 20 30 Td (Visible) Tj ET")
+        doc.save(source)
+    [p]=parse_pdf_to_il(source).page
+    assert any(b"/Tile scn" in curve.source_paint for curve in p.pdf_curve)
+    instruction=p.pdf_character[0].pdf_style.graphic_state.passthrough_per_char_instruction
+    assert "/Tile scn" not in instruction and "/Tile SCN" in instruction
+    assert "/DeviceRGB cs" in instruction and "1 0 0 sc" in instruction

@@ -123,6 +123,118 @@ def _collection_assignment(line: str) -> bool:
     )
 
 
+_SPACED_LETTERS = re.compile(r"(?:\b[A-Za-z]\b\s+){3,}\b[A-Za-z]\b")
+_FUNCTION_HEADER = re.compile(r"def[A-Za-z_]\w*\([^()]*\):$")
+
+
+def _proportional_code(lines: list[str]) -> bool:
+    """Recognize complete code in a prose font without changing the source glyphs.
+
+    Some PDF producers position every letter separately. For syntax checking
+    only, remove those spaces. Require every line to be a statement, plus a
+    declaration, explicit print call or collection assignment as evidence.
+    """
+    if not lines:
+        return False
+    if all(_collection_assignment(line) for line in lines):
+        return True
+    if not any(_SPACED_LETTERS.search(line) for line in lines):
+        return False
+    strong = False
+    for line in lines:
+        compact = "".join(line.split())
+        if _FUNCTION_HEADER.fullmatch(compact):
+            strong = True
+            continue
+        if not compact or compact.startswith("#"):
+            continue
+        try:
+            body = ast.parse(compact).body
+        except (SyntaxError, ValueError, RecursionError):
+            return False
+        if len(body) != 1:
+            return False
+        stmt = body[0]
+        if isinstance(stmt, (ast.Assign, ast.AugAssign, ast.Return)):
+            continue
+        if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
+            return False
+        func = stmt.value.func
+        strong |= isinstance(func, ast.Name) and func.id == "print"
+    return strong
+
+
+def _statement_fragment(text):
+    token = "".join(text.lstrip("• ").split())
+    return (
+        token in {"{", "}", "else", "}else{", "else{"}
+        or bool(
+            re.fullmatch(
+                r"(?:if|for|while|switch)\([A-Za-z0-9_$'\".!=<>+&|%:;*()-]+[){]?", token
+            )
+        )
+        or bool(re.fullmatch(r"[A-Za-z_$][\w$.-]*\)\{", token))
+        or bool(re.fullmatch(r"[A-Za-z_$][\w$]*(?:=[A-Za-z0-9_$'\".+*/%-]+)?;", token))
+        or bool(re.fullmatch(r"(?:==|!=|<=|>=)[A-Za-z0-9_$'\".-]+\)\{?", token))
+    )
+
+
+def _syntax_diagram_regions(page):
+    """Locate multi-row control-flow diagrams where brackets, connectors and code share a frame."""
+    by_scope = {}
+    for p in page.pdf_paragraph:
+        if p.box and p.unicode and _statement_fragment(p.unicode):
+            by_scope.setdefault(p.xobj_id, []).append(p)
+    regions = {}
+    for scope, anchors in by_scope.items():
+        tokens = ["".join(p.unicode.split()) for p in anchors]
+        if sum("{" in t or "}" in t for t in tokens) < 2 or not any(
+            t.startswith(("if(", "for(", "while(", "switch("))
+            or t in {"else", "else{", "}else{"}
+            for t in tokens
+        ):
+            continue
+        bounds = Box(
+            min(p.box.x for p in anchors),
+            min(p.box.y for p in anchors),
+            max(p.box.x2 for p in anchors),
+            max(p.box.y2 for p in anchors),
+        )
+        regions[scope] = bounds, anchors
+    return regions
+
+
+def _diagram_code(paragraph, lines, regions):
+    group = regions.get(paragraph.xobj_id)
+    box = paragraph.box
+    if group is None or box is None or not lines:
+        return False
+    region, anchors = group
+    margin = (
+        paragraph.pdf_style.font_size
+        if paragraph.pdf_style and paragraph.pdf_style.font_size
+        else 1
+    )
+    if (
+        box.x2 < region.x - margin
+        or box.x > region.x2 + margin
+        or box.y2 < region.y - margin
+        or box.y > region.y2 + margin
+    ):
+        return False
+    # A short identifier or ellipsis can be split from its statement by a
+    # change of color or font. Descriptive sentences still go to translation.
+    if all(_statement_fragment(line) for line in lines):
+        return True
+    if len(lines) != 1 or not re.fullmatch(r"[\w$]+|[{}.;•]+", lines[0].strip()):
+        return False
+    return any(
+        min(box.y2, p.box.y2) - max(box.y, p.box.y) >= 0.5 * (box.y2 - box.y)
+        and max(p.box.x - box.x2, box.x - p.box.x2) <= 2 * margin
+        for p in anchors
+    )
+
+
 def is_code_block_text(text: str) -> bool:
     """The shared prose/code judgement, asked of a whole block of text.
 
@@ -130,9 +242,8 @@ def is_code_block_text(text: str) -> bool:
     whether a run of text is code or prose; it is built on
     `looks_like_prose` above and weighs a paragraph as a whole instead of
     convicting it on a single hyphen, digit or bracket. Every rule in this
-    module that would preserve a block verbatim -- and so never send it to
-    the translator -- asks that same question, so there is one answer per
-    text and not one per rule.
+    module that relies on a code-like font also asks that question.
+    Explicit syntax can independently identify code printed in a prose font.
 
     Imported lazily because il_translator imports THIS module for
     `looks_like_prose`: a module-level import back would be circular.
@@ -542,6 +653,10 @@ class StylesAndFormulas:
 
         page_code_font_ids, xobj_code_font_ids = self._build_code_font_ids(page)
 
+        diagram_regions = _syntax_diagram_regions(page)
+        if diagram_regions:
+            page.preserve_code_layout = True
+
         # Pass 1: find code paragraph candidates.
         code_paragraphs = []  # list of (paragraph, chars)
         for paragraph in page.pdf_paragraph:
@@ -581,14 +696,15 @@ class StylesAndFormulas:
                         if char.char_unicode in CODE_SYNTAX_CHARS:
                             has_code_syntax = True
 
-            if total < CODE_PARAGRAPH_MIN_CHARS:
+            in_diagram = _diagram_code(paragraph, line_texts, diagram_regions)
+            if not total or (total < CODE_PARAGRAPH_MIN_CHARS and not in_diagram):
                 continue
             ratio = mono / total
             mono_candidate = ratio > CODE_PARAGRAPH_MONO_RATIO and (
                 ratio >= CODE_PARAGRAPH_PURE_MONO_RATIO or has_code_syntax
             )
-            if not (mono_candidate and is_code_block_text(" ".join(line_texts))):
-                if not line_texts or not all(_collection_assignment(line) for line in line_texts):
+            if not in_diagram and not (mono_candidate and is_code_block_text(" ".join(line_texts))):
+                if not _proportional_code(line_texts):
                     continue
 
             code_paragraphs.append((paragraph, all_chars))

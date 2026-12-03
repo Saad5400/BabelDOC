@@ -566,8 +566,9 @@ def _carry_properties(doc, properties: dict[str, str], outline: list,
                          pymupdf.get_pdf_str(properties["lang"]))
 
     if properties.get("direction"):
-        doc.xref_set_key(catalog, "ViewerPreferences/Direction",
-                         properties["direction"])
+        from babeldoc.format.pdf.viewer_preferences import set_reading_direction
+
+        set_reading_direction(doc, properties["direction"])
 
     if not outline:
         return
