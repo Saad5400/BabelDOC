@@ -118,3 +118,20 @@ def test_standalone_cli_publishes_final_page_progress(tmp_path):
     )
     assert json.loads(progress.read_text()) == {"done": 1, "total": 1}
     assert result.is_file() and regions.is_file()
+
+
+def test_image_prep_visits_only_pages_not_reserved_for_whole_page_ocr(tmp_path, monkeypatch):
+    import pymupdf
+
+    source = tmp_path / "mixed.pdf"
+    with pymupdf.open() as doc:
+        for _ in range(3):
+            doc.new_page()
+        doc.save(source)
+    visited = []
+    def gather(page):
+        visited.append(page.number)
+        return []
+    monkeypatch.setattr(image_prep, "gather_regions", gather)
+    image_prep.prep_document(source, tmp_path/"out.pdf", tmp_path/"regions.json", skip_pages={0,2})
+    assert visited == [1]

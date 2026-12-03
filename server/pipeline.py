@@ -201,6 +201,32 @@ def pages_needing_ocr(verdicts: list[str]) -> list[int]:
             if verdict != PAGE_TEXT]
 
 
+def _mixed_ocr_targets(pdf_path: Path, verdicts: list[str]) -> list[int]:
+    """Find scans inside a digitally classified PDF without rasterizing sparse vector slides."""
+    import pymupdf
+
+    possible = pages_needing_ocr(verdicts)
+    if not possible:
+        return []
+    targets = []
+    with pymupdf.open(pdf_path) as doc:
+        for number in possible:
+            if verdicts[number] == PAGE_GARBAGE:
+                targets.append(number)
+                continue
+            page = doc[number]
+            # Image boxes and text positions from PyMuPDF use the unrotated page frame.
+            bounds = page.rect * page.derotation_matrix
+            if not any((pymupdf.Rect(image["bbox"]) & bounds).get_area() >= 0.70 * bounds.get_area()
+                       for image in page.get_image_info()):
+                continue
+            # Retain a genuine digital caption or heading. A folio alone does
+            # not make the raster containing the body of a lecture readable.
+            if not any(any(c.isalpha() for c in w[4]) for w in page.get_text("words")):
+                targets.append(number)
+    return targets
+
+
 #: At or above this Arabic share the document IS the target language: refuse.
 ARABIC_REFUSE_SHARE = 0.60
 #: At or above this, say so and let the caller decide: a bilingual handout is
@@ -785,7 +811,8 @@ def run_job(job_id: str) -> None:
     verdicts = classify_pages(input_pdf)
     pages = len(verdicts)
     scanned = not has_real_text_layer(input_pdf, verdicts)
-    ocr_targets = pages_needing_ocr(verdicts)
+    ocr_targets = pages_needing_ocr(verdicts) if scanned else _mixed_ocr_targets(input_pdf, verdicts)
+    scanned = bool(ocr_targets)
     language = analyze_source_language(input_pdf, verdicts)
     jobs.update_job(job_id, pages=pages, language=language)
 
@@ -806,7 +833,7 @@ def run_job(job_id: str) -> None:
 
     babeldoc_input = input_pdf
     image_text_regions: Path | None = None
-    if not scanned:
+    if len(ocr_targets) < pages:
         # Text inside embedded raster images (diagram labels, figure scans on
         # otherwise-digital slides): OCR it into invisible runs so babeldoc
         # translates it in place. Best-effort — a deck whose diagrams cannot
@@ -820,7 +847,8 @@ def run_job(job_id: str) -> None:
         try:
             _run_cmd([sys.executable, str(config.IMAGE_PREP_SCRIPT),
                       str(input_pdf), str(prep_pdf), str(regions_json),
-                      "--progress-file", str(prep_progress)],
+                      "--progress-file", str(prep_progress),
+                      *(["--skip-pages", ",".join(map(str, ocr_targets))] if ocr_targets else [])],
                      job_id, "image_prep", progress_file=prep_progress)
             regions = json.loads(regions_json.read_text())
             if regions.get("pages"):
@@ -829,7 +857,7 @@ def run_job(job_id: str) -> None:
         except Exception:  # noqa: BLE001 - degrade, loudly, to text-only
             logger.exception("image_prep failed; translating without image text")
     if scanned:
-        babeldoc_input = _ocr_lane(job_id, input_pdf, work,
+        babeldoc_input = _ocr_lane(job_id, babeldoc_input, work,
                                    targets=ocr_targets, lang_in=lang_in,
                                    lang_out=lang_out)
         _set_progress(job_id, _P_PREP, "translating")

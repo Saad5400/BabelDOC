@@ -1286,6 +1286,7 @@ class PdfParagraph:
             "tokens": True,
         },
     )
+    replaced_stencil_text: bool = field(default=False, metadata={"type": "Ignore"})
 
 
 @dataclass(slots=True)
@@ -1394,6 +1395,10 @@ class Page:
             "required": True,
         },
     )
+    stencil_image_orders: tuple[int, ...] = field(default=(), metadata={"type": "Ignore"})
+    stencil_text_runs: list[tuple[int, tuple[int, ...], str]] = field(default_factory=list, metadata={"type": "Ignore"})
+    preserve_background_layout: bool = field(default=False, metadata={"type":"Ignore"})
+    ocr_sandwich: bool | None = field(default=None, metadata={"type": "Ignore"})
     has_joined_stencil_images: bool = field(default=False, metadata={"type": "Ignore"})
 
 

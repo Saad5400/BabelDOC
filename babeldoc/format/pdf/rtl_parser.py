@@ -1,10 +1,11 @@
 """Adapt native parser output to the intermediate objects used by the RTL stages."""
 
-from itertools import pairwise
-
 import orjson
 
 from babeldoc.format.pdf.document_il import il_version_1 as il
+from babeldoc.format.pdf.document_il.utils.layout_helper import (
+    OCR_SANDWICH_INVISIBLE_SHARE,
+)
 from babeldoc.format.pdf.document_il.utils.matrix_helper import matrix_to_bytes
 from babeldoc.format.pdf.document_il.utils.style_helper import BLACK
 from babeldoc.format.pdf.document_il.utils.zstd_helper import zstd_compress
@@ -71,54 +72,44 @@ def _xobject(obj, fonts):
     )
 
 
-def _has_joined_stencil_images(pdf_page, page, xrefs):
+def _classify_stencils(pdf_page, page, xrefs, chars, config):
     """Recognize rows of ink fragments painted with tiny colors and larger masks.
 
     A single bitmap can move rigidly under RTL mirroring. Moving adjacent
     fragments independently reverses the words they paint and detaches any
     interleaved vector glyphs. Keep the source frame for such a page.
     """
-    if len(page.pdf_form) < 2:
-        return False
+    if not page.pdf_form:
+        return
 
     doc = pdf_page.parent
-    stencils = set()
+    stencils = {}
     for image in pdf_page.get_images(full=True):
-        _, mask, width, height, _, _, _, name, _, owner = image
+        xref, mask, width, height, _, _, _, name, _, owner = image
         if not 0 < mask < doc.xref_length() or width > 2 or height > 2:
             continue
         if doc.xref_get_key(mask, "BitsPerComponent") != ("int", "1"):
             continue
         kind, value = doc.xref_get_key(mask, "Width")
         if kind == "int" and int(value) > width:
-            stencils.add((owner, name))
+            stencils[owner, name] = xref
 
     if not stencils:
-        return False
+        return
 
-    rows = {}
+    placed = []
     for form in page.pdf_form:
         image = form.pdf_form_subtype.pdf_xobj_form
-        if image is None or (xrefs.get(form.xobj_id, 0), image.do_args) not in stencils:
-            continue
-        box = form.box
-        height = box.y2 - box.y
-        if height > 0 and box.x2 > box.x:
-            row = (form.xobj_id, round(box.y), round(box.y2))
-            rows.setdefault(row, []).append((box.x, box.x2, height))
-    for spans in rows.values():
-        spans.sort()
-        for (left, end, height), (start, right, _) in pairwise(spans):
-            if (
-                right > end
-                and max(end - left, right - start) >= 2 * height
-                and abs(start - end) <= height / 2
-            ):
-                return True
-    return False
+        if image is not None and (key := (xrefs.get(form.xobj_id, 0), image.do_args)) in stencils:
+            placed.append((form, stencils[key]))
+    from babeldoc.format.pdf import rtl_stencils
+
+    page.has_joined_stencil_images = rtl_stencils.joined_fragments(f for f, _ in placed)
+    if config is not None and not config.skip_translation and not config.only_parse_generate_pdf:
+        rtl_stencils.match_text(page, chars, placed, doc, config.image_text_regions_for_page(page.page_number))
 
 
-def _page(session, index, fonts, states, pdf, ocr, visual_roundtrip):
+def _page(session, index, fonts, states, pdf, ocr, visual_roundtrip, config):
     metadata, curve_paint, form_paint = session.rtl_page(index)
     number, box, objects, font_ids, styles, chars, curves, forms = orjson.loads(
         metadata
@@ -141,7 +132,14 @@ def _page(session, index, fonts, states, pdf, ocr, visual_roundtrip):
         )
         for s in styles
     ]
-    page.pdf_character = [_character(c, styles, ocr) for c in chars]
+    # A mixed document can enter the OCR lane even though this page retained
+    # its digital text. Preserve its alpha and drawing order in that case.
+    regions = config.image_text_regions_for_page(number) if config is not None else None
+    page.ocr_sandwich = not regions and bool(chars) and sum(
+        c["payload"]["SourceGlyph"]["render_mode"] == "Invisible" for c in chars
+    ) >= OCR_SANDWICH_INVISIBLE_SHARE * len(chars)
+    page_ocr = ocr and page.ocr_sandwich
+    page.pdf_character = [_character(c, styles, page_ocr) for c in chars]
     for (bounds, scope, order, matrix, gs), paint in zip(
         curves, curve_paint, strict=True
     ):
@@ -179,15 +177,13 @@ def _page(session, index, fonts, states, pdf, ocr, visual_roundtrip):
                 source_paint=bytes(paint),
             )
         )
-    if not ocr:
-        page.has_joined_stencil_images = _has_joined_stencil_images(
-            pdf[number], page, xrefs
-        )
+    if not page_ocr:
+        _classify_stencils(pdf[number], page, xrefs, chars, config)
     return page
 
 
 def materialize_document(
-    session, pdf, *, monitor=None, ocr=False, visual_roundtrip=False
+    session, pdf, *, monitor=None, ocr=False, visual_roundtrip=False, config=None
 ):
     font_json, instructions = session.rtl_resources()
     fonts = [
@@ -207,5 +203,5 @@ def materialize_document(
     for index in range(session.page_count):
         if monitor is not None:
             monitor.raise_if_cancelled()
-        pages.append(_page(session, index, fonts, states, pdf, ocr, visual_roundtrip))
+        pages.append(_page(session, index, fonts, states, pdf, ocr, visual_roundtrip, config))
     return il.Document(page=pages, total_pages=pdf.page_count)

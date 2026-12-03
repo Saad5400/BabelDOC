@@ -1028,17 +1028,21 @@ def iter_page_characters(page):
     """Every character the page holds, loose ones and paragraph ones alike."""
     yield from page.pdf_character or ()
     for paragraph in page.pdf_paragraph or ():
-        for composition in paragraph.pdf_paragraph_composition or ():
-            if composition is None:
-                continue
-            if composition.pdf_line:
-                yield from composition.pdf_line.pdf_character or ()
-            elif composition.pdf_character:
-                yield composition.pdf_character
-            elif composition.pdf_same_style_characters:
-                yield from composition.pdf_same_style_characters.pdf_character or ()
-            elif composition.pdf_formula:
-                yield from composition.pdf_formula.pdf_character or ()
+        yield from iter_paragraph_characters(paragraph)
+
+
+def iter_paragraph_characters(paragraph):
+    for composition in paragraph.pdf_paragraph_composition or ():
+        if composition is None:
+            continue
+        if composition.pdf_line:
+            yield from composition.pdf_line.pdf_character or ()
+        elif composition.pdf_character:
+            yield composition.pdf_character
+        elif composition.pdf_same_style_characters:
+            yield from composition.pdf_same_style_characters.pdf_character or ()
+        elif composition.pdf_formula:
+            yield from composition.pdf_formula.pdf_character or ()
 
 
 def is_ocr_sandwich_page(page) -> bool:
@@ -1061,6 +1065,8 @@ def is_ocr_sandwich_page(page) -> bool:
     So the licence is granted per page, on the evidence that makes it safe:
     the page's own text is invisible.
     """
+    if getattr(page, "ocr_sandwich", None) is not None:
+        return page.ocr_sandwich
     total = 0
     invisible = 0
     for char in iter_page_characters(page):

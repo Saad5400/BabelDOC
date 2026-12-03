@@ -5,6 +5,9 @@ import logging
 import pyzstd
 
 from babeldoc.const import close_process_pool
+from babeldoc.format.pdf import rtl_background
+from babeldoc.format.pdf import rtl_stencils
+from babeldoc.format.pdf import rtl_underlines
 from babeldoc.format.pdf.document_il.backend.pdf_creater import PDFCreater
 from babeldoc.format.pdf.document_il.midend import translation_sidecar
 from babeldoc.format.pdf.document_il.midend.add_debug_information import (
@@ -23,6 +26,7 @@ from babeldoc.format.pdf.document_il.midend.paragraph_finder import ParagraphFin
 from babeldoc.format.pdf.document_il.midend.styles_and_formulas import StylesAndFormulas
 from babeldoc.format.pdf.document_il.midend.table_parser import TableParser
 from babeldoc.format.pdf.document_il.midend.typesetting import Typesetting
+from babeldoc.format.pdf.document_il.midend.typesetting import is_rtl_lang
 from babeldoc.format.pdf.document_il.utils.fontmap import FontMapper
 from babeldoc.format.pdf.document_il.xml_converter import XMLConverter
 from babeldoc.format.pdf.high_level import _copy_both_mode_outputs
@@ -116,14 +120,24 @@ def _translate(docs, translation_config, doc_pdf2zh, temp_pdf_path, mediabox_dat
         else None
     )
 
+    underlines = []
     if not translation_config.skip_translation:
         if support_llm_translate:
             il_translator = ILTranslatorLLMOnly(translate_engine, translation_config)
         else:
             il_translator = ILTranslator(translate_engine, translation_config)
 
+        stencil_paint = rtl_stencils.capture(docs)
+        if is_rtl_lang(translation_config.lang_out):
+            underlines = rtl_underlines.capture(docs, stencil_paint)
         il_translator.translate(docs)
-        del il_translator
+        rtl_stencils.apply(stencil_paint)
+        if is_rtl_lang(translation_config.lang_out):
+            for page in docs.page:
+                if not page.has_joined_stencil_images:
+                    page.preserve_background_layout = rtl_background.needs_source_frame(
+                        page, doc_pdf2zh[page.page_number]
+                    )
         logger.debug(f"finish ILTranslator from {temp_pdf_path}")
     else:
         logger.info("skip ILTranslator")
@@ -150,6 +164,7 @@ def _translate(docs, translation_config, doc_pdf2zh, temp_pdf_path, mediabox_dat
             translation_config.get_working_file_path("add_debug_information.json"),
         )
     Typesetting(translation_config).typesetting_document(docs)
+    rtl_underlines.apply(underlines, translation_config.rtl_font_mapper)
     logger.debug(f"finish typsetting from {temp_pdf_path}")
     snapshot("typesetting", "typsetting.json")
 

@@ -270,3 +270,24 @@ def test_ocr_prep_passes_the_language_through(tmp_path, monkeypatch):
                          str(src), str(dst)])
     ocr_prep.main()
     assert seen and seen[0][seen[0].index("-l") + 1] == "eng+ara"
+
+
+def test_mixed_ocr_selection_accepts_a_full_raster_but_protects_native_content(tmp_path):
+    import pymupdf
+
+    path = tmp_path / "mostly-digital.pdf"
+    with pymupdf.open() as doc:
+        raster = pymupdf.Pixmap(pymupdf.csRGB, 8, 8, bytes([60,70,80]*64), False)
+        for _ in range(3):
+            doc.new_page().insert_text((30, 50), "A digitally typeset lecture with a genuine text layer.")
+        scan = doc.new_page()
+        scan.insert_image(scan.rect, pixmap=raster, keep_proportion=False)
+        scan.insert_text((10, 20), "4")
+        cover = doc.new_page()
+        cover.insert_image(cover.rect, pixmap=raster, keep_proportion=False)
+        cover.insert_text((30, 50), "Intro")
+        doc.new_page()
+        doc.save(path)
+    verdicts = pipeline.classify_pages(path)
+    assert pipeline.has_real_text_layer(path, verdicts)
+    assert pipeline._mixed_ocr_targets(path, verdicts) == [3]

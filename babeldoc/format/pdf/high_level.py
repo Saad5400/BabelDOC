@@ -1207,7 +1207,7 @@ def _do_translate_single(
 
                 docs = materialize_document(
                     rust_document, doc_pdf2zh, monitor=pm, ocr=translation_config.ocr_workaround,
-                    visual_roundtrip=parser_config["visual_roundtrip_mode"],
+                    visual_roundtrip=parser_config["visual_roundtrip_mode"], config=translation_config,
                 )
                 del rust_document
                 return translate_parsed(

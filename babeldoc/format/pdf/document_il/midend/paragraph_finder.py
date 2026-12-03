@@ -1360,7 +1360,7 @@ class ParagraphFinder:
         digital-text paragraphs. Returns the label paragraphs (not yet added
         to the page); [] leaves the page untouched.
         """
-        if self.translation_config.ocr_workaround:
+        if self.translation_config.ocr_workaround and page.ocr_sandwich is not False:
             return []
         regions = self.translation_config.image_text_regions_for_page(
             page.page_number

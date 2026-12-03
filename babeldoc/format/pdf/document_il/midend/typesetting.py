@@ -1217,6 +1217,7 @@ class Typesetting:
                     else:
                         # A raster label's box is widened before its scale is
                         # computed, so the scale reflects the fitted box.
+                        self._prefit_stencil_title(paragraph, page, typesetting_units)
                         self._prefit_raster_label_box(
                             paragraph, page, typesetting_units
                         )
@@ -1506,7 +1507,7 @@ class Typesetting:
             "auto_enabled_ocr_workaround",
             getattr(shared_context, "auto_enabled_ocr_workaround", False),
         )
-        if not (getattr(self.translation_config, "ocr_workaround", False) or auto_ocr):
+        if getattr(page, "ocr_sandwich", None) is False or not (getattr(self.translation_config, "ocr_workaround", False) or auto_ocr):
             return "right"
         box = paragraph.box
         page_box = page.cropbox.box if page.cropbox else None
@@ -1592,10 +1593,11 @@ class Typesetting:
             "auto_enabled_ocr_workaround",
             getattr(shared_context, "auto_enabled_ocr_workaround", False),
         )
-        if self.is_rtl and not (
-            getattr(self.translation_config, "ocr_workaround", False) or auto_ocr
-        ):
+        if self.is_rtl:
+            ocr_enabled = getattr(self.translation_config, "ocr_workaround", False) or auto_ocr
             for page in document.page:
+                if ocr_enabled and getattr(page, "ocr_sandwich", None) is not False:
+                    continue
                 try:
                     self._mirror_page_layout(page)
                 except Exception:
@@ -1934,7 +1936,7 @@ class Typesetting:
         relocation transform. Elements living inside form XObjects use the
         XObject's own coordinate space and are left untouched.
         """
-        if page.has_joined_stencil_images:
+        if page.has_joined_stencil_images or getattr(page, "preserve_background_layout", False):
             return
         ref_box = None
         if page.cropbox is not None and self._box_is_valid(page.cropbox.box):
@@ -1950,8 +1952,8 @@ class Typesetting:
 
         # Form XObjects placed at page level via a single pure-translation
         # matrix (typically a full-page "EmbeddedPdfPage" wrapper) act as an
-        # alternate page coordinate space: mirror their CONTENT around the
-        # equivalent local pivot and leave their Do-form untouched. Any other
+        # page wrapper when their clip contains the viewport: mirror their
+        # contents in page space and leave the placement untouched. Any other
         # XObject placement is opaque: the Do-form is translated to the
         # mirrored position and the content (images included) is never
         # touched, so nothing is ever flipped.
@@ -1984,13 +1986,19 @@ class Typesetting:
                     pure_translation = False
                     break
                 offsets.append(matrix.e or 0.0)
+            xobj = xref_to_xobj[xref_id]
+            bounds = xobj.box
             if (
                 pure_translation
+                and self._box_is_valid(bounds)
+                and bounds.x <= ref_box.x + 1e-3
+                and bounds.x2 >= ref_box.x2 - 1e-3
                 and offsets
                 and max(offsets) - min(offsets) < 1e-3
             ):
-                xobj = xref_to_xobj[xref_id]
-                scope_pivots[xobj.xobj_id] = pivot - 2.0 * offsets[0]
+                # The parser has already applied the form transform. Its
+                # inverse is emitted once by the writer when storing the form.
+                scope_pivots[xobj.xobj_id] = pivot
                 wrapper_form_ids.update(id(form) for form in forms)
 
         unmirrored_xobjs = xobj_ids - set(scope_pivots)
@@ -2403,6 +2411,38 @@ class Typesetting:
             ),
         )
 
+    def _prefit_stencil_title(self, paragraph, page, units):
+        """Give a replaced single-line RTL title the unoccupied space to its left.
+
+        The transparent text can be considerably narrower than the lettering
+        painted by its stencil. Keep the right edge and stop at neighboring ink
+        and at the inside edge of a containing card.
+        """
+        box = paragraph.box
+        if (not self.is_rtl or not paragraph.replaced_stencil_text
+                or paragraph.layout_label != "title" or not self._box_is_valid(box)
+                or not page.cropbox or not self._box_is_valid(page.cropbox.box)):
+            return
+        size = paragraph.pdf_style.font_size if paragraph.pdf_style else 0
+        if not size or box.y2 - box.y > 1.6 * size:
+            return
+        needed = sum(unit.width for unit in units) * 1.05 + 2
+        if needed <= box.x2 - box.x:
+            return
+        left = max(page.cropbox.box.x + 2, box.x2 - needed)
+        for group in (page.pdf_paragraph, page.pdf_character, page.pdf_curve,
+                      page.pdf_form, page.pdf_rectangle, page.pdf_figure):
+            for element in group:
+                other = element.box
+                if (element is paragraph or not self._box_is_valid(other)
+                        or other.x >= box.x or other.y >= box.y2 or other.y2 <= box.y):
+                    continue
+                if other.x2 >= box.x2 and other.y <= box.y and other.y2 >= box.y2:
+                    left = max(left, other.x + 2)
+                else:
+                    left = max(left, other.x2 + 2)
+        box.x = min(box.x, left)
+
     def _prefit_raster_label_box(
         self,
         paragraph: il_version_1.PdfParagraph,
@@ -2468,6 +2508,8 @@ class Typesetting:
                 typesetting_units,
             )
         else:
+            if getattr(paragraph, "replaced_stencil_text", False):
+                self._prefit_stencil_title(paragraph, page, typesetting_units)
             self._prefit_raster_label_box(paragraph, page, typesetting_units)
             # 使用预计算的缩放因子进行重排版
             precomputed_scale = (

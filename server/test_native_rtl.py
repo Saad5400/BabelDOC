@@ -103,3 +103,56 @@ def test_rtl_preserves_fragment_order_and_mirrors_independent_images(tmp_path, g
     assert [form.box.x for form in page.pdf_form] == [10, 90 + gap]
     Typesetting.__new__(Typesetting)._mirror_page_layout(page)
     assert [form.box.x for form in page.pdf_form] == expected
+
+
+@pytest.mark.parametrize(
+    "offset,form_width,expected_x", [(-100, 500, 200), (30, 80, 190)]
+)
+def test_translated_form_mirrors_in_page_space(offset, form_width, expected_x):
+    from babeldoc.format.pdf.document_il import il_version_1 as il
+    from babeldoc.format.pdf.document_il.midend.typesetting import Typesetting
+
+    # Both the wrapper bounds and its placed child are already in page space.
+    frame = il.Box(0, 0, 300, 100)
+    bounds = il.Box(offset, 0, offset + form_width, 100)
+    form = il.PdfForm(
+        box=bounds,
+        pdf_matrix=il.PdfMatrix(a=1, b=0, c=0, d=1, e=offset, f=0),
+        pdf_form_subtype=il.PdfFormSubtype(pdf_xobj_form=il.PdfXobjForm(xref_id=9)),
+        xobj_id=-1,
+    )
+    child = il.PdfForm(box=il.Box(60, 10, 100, 40), xobj_id=1)
+    page = il.Page(
+        cropbox=il.Cropbox(frame),
+        pdf_form=[form, child],
+        pdf_xobject=[
+            il.PdfXobject(
+                xobj_id=1, xref_id=9, box=il.Box(offset, 0, offset + form_width, 100)
+            )
+        ],
+    )
+    Typesetting.__new__(Typesetting)._mirror_page_layout(page)
+    if offset < 0:
+        assert child.box.x == expected_x and form.box.x == offset
+    else:
+        assert form.box.x == expected_x and child.box.x == 60
+
+
+@pytest.mark.parametrize("split,expected", [(True, True), (False, False)])
+def test_full_page_background_keeps_text_on_a_readable_panel(tmp_path, split, expected):
+    from babeldoc.format.pdf.rtl_background import needs_source_frame
+
+    path = tmp_path / "cover.pdf"
+    with pymupdf.open() as pdf:
+        page = pdf.new_page(width=300, height=180)
+        colors = (
+            bytes([235, 235, 235] if split else [5, 55, 70]) * 50
+            + bytes([5, 55, 70]) * 50
+        ) * 60
+        photo = pymupdf.Pixmap(pymupdf.csRGB, 100, 60, colors, False)
+        page.insert_image(page.rect, pixmap=photo)
+        page.insert_text((165, 85), "Course title", fontsize=18, color=(1, 1, 1))
+        pdf.save(path)
+    [parsed] = parse_pdf_to_il(path).page
+    with pymupdf.open(path) as pdf:
+        assert needs_source_frame(parsed, pdf[0]) is expected

@@ -652,7 +652,7 @@ def _write_progress(path, done, total):
 
 
 def prep_document(src, dst, regions_path, dpi=DPI, dbg_path=None,
-                  progress_path=None):
+                  progress_path=None, skip_pages=()):
     doc = pymupdf.open(src)
     dbg = pymupdf.open(src) if dbg_path else None
     font = pymupdf.Font("helv")
@@ -662,6 +662,8 @@ def prep_document(src, dst, regions_path, dpi=DPI, dbg_path=None,
     with tempfile.TemporaryDirectory() as td:
         for pno, page in enumerate(doc):
             _write_progress(progress_path, pno, len(doc))
+            if pno in skip_pages:
+                continue
             regions = gather_regions(page)
             if not regions:
                 continue
@@ -740,6 +742,11 @@ def prep_document(src, dst, regions_path, dpi=DPI, dbg_path=None,
 
 def main():
     args = sys.argv[1:]
+    skip_pages = set()
+    if "--skip-pages" in args:
+        i = args.index("--skip-pages")
+        skip_pages = {int(n) for n in args[i+1].split(",") if n}
+        del args[i:i+2]
     progress_path = None
     if "--progress-file" in args:
         i = args.index("--progress-file")
@@ -757,7 +764,7 @@ def main():
         del args[i:i + 2]
     src, dst, regions_path = args
     regions = prep_document(src, dst, regions_path, dpi=dpi, dbg_path=dbg_path,
-                            progress_path=progress_path)
+                            progress_path=progress_path, skip_pages=skip_pages)
     n = sum(len(v) for v in regions["pages"].values())
     print(f"wrote {dst} and {regions_path} ({n} regions)"
           + (f" and {dbg_path}" if dbg_path else ""))
